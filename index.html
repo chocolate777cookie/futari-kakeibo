@@ -167,12 +167,18 @@
           <div class="grid grid-cols-1 sm:grid-cols-5 gap-3">
             <div class="sm:col-span-2 min-w-0">
               <label for="dateInput" class="block text-xs font-bold text-slate-600 mb-1">購入日</label>
-              <input id="dateInput" type="date" required class="min-w-0 w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm bg-slate-50/70 focus:bg-white focus:outline-none focus:ring-2 focus:ring-rose-300" />
+              <input id="dateInput" type="date" required class="block box-border min-w-0 w-full max-w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm bg-slate-50/70 focus:bg-white focus:outline-none focus:ring-2 focus:ring-rose-300" />
             </div>
             <div class="sm:col-span-3 min-w-0">
               <label for="storeInput" class="block text-xs font-bold text-slate-600 mb-1">店名</label>
               <input id="storeInput" type="text" required placeholder="例: スーパー〇〇" class="min-w-0 w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm bg-slate-50/70 focus:bg-white focus:outline-none focus:ring-2 focus:ring-rose-300" />
             </div>
+          </div>
+
+          <div class="min-w-0">
+            <label for="mainItemInput" class="block text-xs font-bold text-slate-600 mb-1">主な品目</label>
+            <input id="mainItemInput" type="text" placeholder="例: 食品、洗剤、食品・洗剤" class="min-w-0 w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm bg-slate-50/70 focus:bg-white focus:outline-none focus:ring-2 focus:ring-rose-300" />
+            <p class="mt-1 text-[11px] text-slate-500">レシート読み取り時にAIが入力します。必要に応じて修正できます。</p>
           </div>
 
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -217,8 +223,12 @@
             <div id="itemsContainer" class="space-y-2"></div>
           </div>
 
+          <p id="expenseEditNotice" class="hidden rounded-xl bg-indigo-50 border border-indigo-200 px-3 py-2 text-xs text-indigo-800"></p>
           <button id="submitExpenseBtn" type="submit" class="w-full py-3.5 rounded-2xl bg-gradient-to-r from-rose-500 to-amber-500 text-white font-extrabold text-sm hover:opacity-95 disabled:opacity-40 shadow-md transition">
             スプレッドシートに登録
+          </button>
+          <button id="cancelExpenseEditBtn" type="button" class="hidden w-full py-2.5 rounded-xl border border-slate-200 bg-white text-slate-700 text-sm font-bold hover:bg-slate-50">
+            編集をキャンセル
           </button>
         </form>
       </div>
@@ -353,7 +363,9 @@
       filter: 'unsettled',
       draftItems: [],
       compressedImageBase64: '',
-      selectedMonth: getCurrentMonth()
+      selectedMonth: getCurrentMonth(),
+      editingId: '',
+      editingImageUrl: ''
     };
 
     function getGasUrl() {
@@ -480,6 +492,7 @@
           category: String(r.category || 'その他'),
           payer: r.payer === '妻' ? '妻' : '夫',
           husbandRatio: Number(r.husbandRatio ?? 75),
+          mainItem: String(r.mainItem || ''),
           imageUrl: String(r.imageUrl || ''),
           items: r.items || [],
           createdAt: String(r.createdAt || ''),
@@ -559,6 +572,7 @@
           <div class="py-2.5 flex items-center justify-between gap-2">
             <div class="min-w-0">
               <p class="font-bold text-slate-900 truncate">${escapeHtml(row.store || '店名なし')}</p>
+              ${row.mainItem ? `<p class="text-[11px] text-slate-500 truncate">主な品目: ${escapeHtml(row.mainItem)}</p>` : ''}
               <p class="text-[11px] text-slate-500">購入日 ${escapeHtml(row.date)} ・ ${escapeHtml(row.payer)}払（夫${row.husbandRatio}%）</p>
             </div>
             <span class="font-extrabold text-slate-900 shrink-0">${formatYen(row.amount)}</span>
@@ -615,6 +629,10 @@
         const imgBtn = row.imageUrl
           ? `<button type="button" data-action="view-img" data-url="${escapeAttr(row.imageUrl)}" data-store="${escapeAttr(row.store)}" class="px-3 py-1.5 text-xs font-bold rounded-xl border border-indigo-200 text-indigo-700 bg-indigo-50 hover:bg-indigo-100">画像を見る</button>`
           : '';
+        const editBtn = `<button type="button" data-action="edit" data-id="${escapeAttr(row.id)}" class="px-3 py-1.5 text-xs font-semibold rounded-xl border border-indigo-200 text-indigo-700 bg-white hover:bg-indigo-50">編集</button>`;
+        const mainItemHtml = row.mainItem
+          ? `<p class="text-xs text-slate-600 mt-0.5 truncate">主な品目: ${escapeHtml(row.mainItem)}</p>`
+          : '';
 
         const toggleBtn = isSettled
           ? `<button type="button" data-action="unsettle" data-id="${escapeAttr(row.id)}" class="px-3 py-1.5 text-xs font-semibold rounded-xl border border-slate-200 bg-white hover:bg-slate-50">未精算に戻す</button>`
@@ -627,10 +645,11 @@
                 <div class="min-w-0">
                   <div class="flex flex-wrap items-center gap-1.5">
                     ${badge}
-                    <span class="text-xs font-medium text-slate-500">購入日 ${escapeHtml(row.date)}</span>
+                    <span class="min-w-0 max-w-full break-words text-xs font-medium text-slate-500">購入日 ${escapeHtml(row.date)}</span>
                     <span class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-rose-50 text-rose-700">${escapeHtml(row.category)}</span>
                   </div>
                   <p class="font-extrabold text-slate-900 mt-1 truncate">${escapeHtml(row.store || '店名なし')}</p>
+                  ${mainItemHtml}
                   <p class="text-xs text-slate-500">支払: ${escapeHtml(row.payer)} / 割合: 夫${row.husbandRatio}%・妻${100 - row.husbandRatio}%</p>
                 </div>
               </div>
@@ -638,6 +657,7 @@
             </div>
             <div class="flex flex-wrap items-center justify-end gap-2 pt-2.5 border-t border-slate-100">
               ${imgBtn}
+              ${editBtn}
               ${toggleBtn}
               <button type="button" data-action="delete" data-id="${escapeAttr(row.id)}" class="px-3 py-1.5 text-xs font-semibold rounded-xl border border-rose-200 text-rose-700 hover:bg-rose-50">削除</button>
             </div>
@@ -659,6 +679,79 @@
           <input type="number" value="${Number(it.price || 0)}" data-idx="${idx}" class="item-price w-24 text-xs text-right border border-slate-200 rounded-lg px-2 py-1.5" />
         </div>
       `).join('');
+    }
+
+    function parseExpenseItemsForEdit(value) {
+      let items = value;
+      if (typeof value === 'string') {
+        try {
+          items = JSON.parse(value || '[]');
+        } catch {
+          throw new Error('登録済みの商品明細を読み込めませんでした');
+        }
+      }
+      if (!Array.isArray(items)) {
+        throw new Error('登録済みの商品明細の形式が正しくありません');
+      }
+      return items.map(item => ({
+        name: String(item?.name || ''),
+        price: Number(item?.price || 0),
+        excluded: Boolean(item?.excluded)
+      }));
+    }
+
+    function startExpenseEdit(row) {
+      try {
+        state.draftItems = parseExpenseItemsForEdit(row.items);
+      } catch (err) {
+        showError(err.message || String(err));
+        return;
+      }
+
+      state.editingId = row.id;
+      state.editingImageUrl = row.imageUrl;
+      state.compressedImageBase64 = '';
+      document.getElementById('dateInput').value = row.date;
+      document.getElementById('storeInput').value = row.store;
+      document.getElementById('mainItemInput').value = row.mainItem;
+      document.getElementById('categoryInput').value = row.category;
+      if (!document.getElementById('categoryInput').value) {
+        document.getElementById('categoryInput').value = 'その他';
+      }
+      document.getElementById('amountInput').value = String(row.amount);
+      document.getElementById('payerInput').value = row.payer;
+      document.getElementById('husbandRatioInput').value = String(row.husbandRatio);
+      document.getElementById('receiptFileInput').value = '';
+      document.getElementById('receiptPreviewWrap').classList.add('hidden');
+      document.getElementById('expenseEditNotice').textContent = row.imageUrl
+        ? '現在のレシート画像は保持されます。新しい画像を選ぶと差し替わります。'
+        : 'この明細にレシート画像はありません。';
+      document.getElementById('expenseEditNotice').classList.remove('hidden');
+      document.getElementById('submitExpenseBtn').textContent = '変更内容を保存';
+      document.getElementById('cancelExpenseEditBtn').classList.remove('hidden');
+      renderDraftItems();
+      document.querySelector('[data-tab="register"]').click();
+      document.getElementById('tab-register').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+
+    function resetExpenseEditForm() {
+      state.editingId = '';
+      state.editingImageUrl = '';
+      state.draftItems = [];
+      state.compressedImageBase64 = '';
+      document.getElementById('dateInput').value = getJapanDateString();
+      document.getElementById('storeInput').value = '';
+      document.getElementById('mainItemInput').value = '';
+      document.getElementById('categoryInput').value = '食費';
+      document.getElementById('amountInput').value = '';
+      document.getElementById('payerInput').value = getDefaultPayer();
+      document.getElementById('husbandRatioInput').value = '75';
+      document.getElementById('receiptFileInput').value = '';
+      document.getElementById('receiptPreviewWrap').classList.add('hidden');
+      document.getElementById('expenseEditNotice').classList.add('hidden');
+      document.getElementById('submitExpenseBtn').textContent = 'スプレッドシートに登録';
+      document.getElementById('cancelExpenseEditBtn').classList.add('hidden');
+      renderDraftItems();
     }
 
     function recalcAmountFromDraftItems() {
@@ -735,7 +828,8 @@
           contents: [{
             parts: [
               {
-                text: 'このレシート画像を読み取り、JSONのみで返してください。形式: {"date":"YYYY-MM-DD","store":"店名","category":"食費|日用品|子ども|外食・カフェ|光熱・通信|医療・交通|その他","total":数値,"items":[{"name":"商品名","price":数値}]}'
+                text: 'このレシート画像を読み取り、JSONのみで返してください。形式: {"date":"YYYY-MM-DD","store":"店名","mainItem":"主な品目","category":"食費|日用品|子ども|外食・カフェ|光熱・通信|医療・交通|その他","total":数値,"items":[{"name":"商品名","price":数値}]}' +
+                  '主な品目は商品明細を短く要約してください。食品を多く買った場合は「食品」、洗剤だけなら「洗剤」、食品と洗剤が混在する場合は「食品・洗剤」のように代表カテゴリを「・」でつないでください。全商品の列挙は不要です。'
               },
               { inlineData: { mimeType: 'image/jpeg', data: base64Data } }
             ]
@@ -755,6 +849,7 @@
 
         if (parsed.date) document.getElementById('dateInput').value = parsed.date;
         if (parsed.store) document.getElementById('storeInput').value = parsed.store;
+        if (typeof parsed.mainItem === 'string') document.getElementById('mainItemInput').value = parsed.mainItem;
         if (parsed.category) document.getElementById('categoryInput').value = parsed.category;
         if (typeof parsed.total === 'number') document.getElementById('amountInput').value = String(Math.round(parsed.total));
 
@@ -850,13 +945,16 @@
     document.getElementById('expenseForm').addEventListener('submit', async (e) => {
       e.preventDefault();
       const submitBtn = document.getElementById('submitExpenseBtn');
+      const editingId = state.editingId;
       submitBtn.disabled = true;
       showError('');
       try {
         const payload = {
-          action: 'add',
+          action: editingId ? 'update' : 'add',
+          ...(editingId ? { id: editingId, imageUrl: state.editingImageUrl } : {}),
           date: document.getElementById('dateInput').value,
           store: document.getElementById('storeInput').value.trim(),
+          mainItem: document.getElementById('mainItemInput').value.trim(),
           category: document.getElementById('categoryInput').value,
           amount: Number(document.getElementById('amountInput').value || 0),
           payer: document.getElementById('payerInput').value,
@@ -865,20 +963,27 @@
           imageBase64: state.compressedImageBase64 || ''
         };
         await postToGas(payload);
-        showToast('登録しました');
-        state.draftItems = [];
-        state.compressedImageBase64 = '';
-        document.getElementById('receiptFileInput').value = '';
-        document.getElementById('receiptPreviewWrap').classList.add('hidden');
-        document.getElementById('amountInput').value = '';
-        renderDraftItems();
+        if (editingId) {
+          showToast('明細を更新しました');
+          resetExpenseEditForm();
+        } else {
+          showToast('登録しました');
+          state.draftItems = [];
+          state.compressedImageBase64 = '';
+          document.getElementById('receiptFileInput').value = '';
+          document.getElementById('receiptPreviewWrap').classList.add('hidden');
+          document.getElementById('amountInput').value = '';
+          document.getElementById('mainItemInput').value = '';
+          renderDraftItems();
+        }
         await fetchExpenses();
       } catch (err) {
-        showError('登録に失敗しました: ' + (err.message || err));
+        showError((editingId ? '更新' : '登録') + 'に失敗しました: ' + (err.message || err));
       } finally {
         submitBtn.disabled = false;
       }
     });
+    document.getElementById('cancelExpenseEditBtn').addEventListener('click', resetExpenseEditForm);
 
     document.getElementById('expenseListContainer').addEventListener('click', async (e) => {
       const btn = e.target.closest('button[data-action]');
@@ -889,6 +994,15 @@
         return;
       }
       const id = btn.dataset.id;
+      if (action === 'edit') {
+        const row = state.items.find(item => item.id === id);
+        if (!row) {
+          showError('編集する明細が見つかりません。更新してください。');
+          return;
+        }
+        startExpenseEdit(row);
+        return;
+      }
       try {
         if (action === 'settle') {
           const settledAt = getJapanDateString();
