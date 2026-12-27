@@ -77,19 +77,23 @@
       </button>
     </nav>
 
-    <!-- 1. ダッシュボード（未精算ベース） -->
+    <!-- 1. ダッシュボード（月別・未精算ベース） -->
     <section id="tab-dashboard" class="space-y-4">
+      <div class="card-soft rounded-2xl p-3.5 flex flex-wrap items-center justify-between gap-2">
+        <label for="dashboardMonthInput" class="text-xs font-bold text-slate-600">表示する月</label>
+        <input id="dashboardMonthInput" type="month" class="rounded-xl border border-slate-200 px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-rose-300" />
+      </div>
       <div class="hero-card rounded-3xl p-5 sm:p-6 space-y-4">
         <div class="flex flex-wrap items-start justify-between gap-3">
           <div class="min-w-0">
             <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/85 text-amber-800 text-[11px] font-bold border border-amber-200/70">
-              未精算ベース（対象: <span id="unsettledCount">0</span>件）
+              この月の未精算（対象: <span id="unsettledCount">0</span>件）
             </span>
             <h2 id="settlementHeadline" class="text-2xl sm:text-3xl font-extrabold text-slate-900 mt-2 tracking-tight">精算不要（¥0）</h2>
             <p id="settlementSubText" class="text-xs text-slate-600 mt-1">settledAt が空欄の明細から立替差額を計算しています</p>
           </div>
           <button id="settleAllBtn" type="button" class="px-4 py-2.5 text-xs sm:text-sm font-bold rounded-2xl bg-emerald-600 text-white hover:bg-emerald-700 disabled:opacity-40 shadow-sm transition shrink-0">
-            まとめて精算済みにする
+            この月をまとめて精算済みにする
           </button>
         </div>
 
@@ -112,7 +116,7 @@
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <div class="card-soft rounded-3xl p-4 space-y-2.5">
           <div class="flex items-center justify-between">
-            <h3 class="text-sm font-extrabold text-slate-800">最近の未精算明細</h3>
+            <h3 class="text-sm font-extrabold text-slate-800">この月の未精算明細</h3>
             <span class="text-[11px] text-slate-400">最大5件</span>
           </div>
           <div id="recentUnsettledList" class="divide-y divide-slate-100 text-sm text-slate-600">
@@ -122,7 +126,7 @@
 
         <div class="card-soft rounded-3xl p-4 space-y-2.5">
           <div class="flex items-center justify-between">
-            <h3 class="text-sm font-extrabold text-slate-800">未精算カテゴリ内訳</h3>
+            <h3 class="text-sm font-extrabold text-slate-800">この月の未精算カテゴリ内訳</h3>
             <span class="text-[11px] text-slate-400">割合表示</span>
           </div>
           <div id="categoryBreakdownList" class="space-y-2.5 text-xs">
@@ -297,11 +301,17 @@
       defaultPayer: 'futari_kakeibo_default_payer'
     };
 
+    function getCurrentMonth() {
+      const now = new Date();
+      return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+    }
+
     let state = {
       items: [],
       filter: 'unsettled',
       draftItems: [],
-      compressedImageBase64: ''
+      compressedImageBase64: '',
+      selectedMonth: getCurrentMonth()
     };
 
     function getGasUrl() {
@@ -356,14 +366,12 @@
       const id = extractDriveFileId(rawUrl);
       if (!id) {
         return {
-          thumbSrc: rawUrl || '',
           previewSrc: rawUrl || '',
           fallbackSrc: '',
           externalUrl: rawUrl || ''
         };
       }
       return {
-        thumbSrc: `https://drive.google.com/thumbnail?id=${id}&sz=w320`,
         previewSrc: `https://drive.google.com/thumbnail?id=${id}&sz=w1200`,
         fallbackSrc: `https://drive.google.com/uc?export=view&id=${id}`,
         externalUrl: `https://drive.google.com/file/d/${id}/view`
@@ -470,7 +478,8 @@
     }
 
     function renderDashboard() {
-      const { unsettled, total, husbandPaid, wifePaid, balance } = calcSettlement(state.items);
+      const monthItems = state.items.filter(row => row.date.slice(0, 7) === state.selectedMonth);
+      const { unsettled, total, husbandPaid, wifePaid, balance } = calcSettlement(monthItems);
       document.getElementById('unsettledCount').textContent = String(unsettled.length);
       document.getElementById('unsettledTotal').textContent = formatYen(total);
       document.getElementById('husbandPaidTotal').textContent = formatYen(husbandPaid);
@@ -489,7 +498,7 @@
         subText.textContent = '未精算の差額はありません';
       }
 
-      document.getElementById('settleAllBtn').disabled = unsettled.length === 0;
+      document.getElementById('settleAllBtn').disabled = !state.selectedMonth || unsettled.length === 0;
 
       const wrap = document.getElementById('recentUnsettledList');
       if (!unsettled.length) {
@@ -552,13 +561,6 @@
           ? `<span class="px-2.5 py-0.5 text-[11px] font-bold rounded-full bg-emerald-100 text-emerald-800">精算済 ${escapeHtml(row.settledAt)}</span>`
           : `<span class="px-2.5 py-0.5 text-[11px] font-bold rounded-full bg-amber-100 text-amber-800">未精算</span>`;
 
-        const urls = getReceiptImageUrls(row.imageUrl);
-        const thumbHtml = row.imageUrl
-          ? `<button type="button" data-action="view-img" data-url="${escapeAttr(row.imageUrl)}" data-store="${escapeAttr(row.store)}" class="w-16 h-16 rounded-2xl overflow-hidden border border-slate-200 bg-slate-100 shrink-0 hover:opacity-90 transition" title="レシート拡大">
-               <img src="${escapeAttr(urls.thumbSrc)}" alt="レシート" loading="lazy" class="w-full h-full object-cover" onerror="this.closest('button').classList.add('hidden')" />
-             </button>`
-          : '';
-
         const imgBtn = row.imageUrl
           ? `<button type="button" data-action="view-img" data-url="${escapeAttr(row.imageUrl)}" data-store="${escapeAttr(row.store)}" class="px-3 py-1.5 text-xs font-bold rounded-xl border border-indigo-200 text-indigo-700 bg-indigo-50 hover:bg-indigo-100">画像を見る</button>`
           : '';
@@ -571,7 +573,6 @@
           <div class="card-soft rounded-3xl p-4 space-y-3">
             <div class="flex items-start justify-between gap-3">
               <div class="flex items-start gap-3 min-w-0">
-                ${thumbHtml}
                 <div class="min-w-0">
                   <div class="flex flex-wrap items-center gap-1.5">
                     ${badge}
@@ -744,6 +745,11 @@
       });
     });
 
+    document.getElementById('dashboardMonthInput').addEventListener('change', (e) => {
+      state.selectedMonth = e.target.value;
+      renderDashboard();
+    });
+
     document.getElementById('receiptFileInput').addEventListener('change', async (e) => {
       const file = e.target.files?.[0];
       if (!file) return;
@@ -786,7 +792,7 @@
       showError('');
       try {
         const payload = {
-          action: 'create',
+          action: 'add',
           date: document.getElementById('dateInput').value,
           store: document.getElementById('storeInput').value.trim(),
           category: document.getElementById('categoryInput').value,
@@ -841,9 +847,13 @@
     });
 
     document.getElementById('settleAllBtn').addEventListener('click', async () => {
-      const unsettledIds = state.items.filter(x => !x.settledAt).map(x => x.id);
+      if (!state.selectedMonth) return;
+      const unsettledIds = state.items
+        .filter(x => x.date.slice(0, 7) === state.selectedMonth && !x.settledAt)
+        .map(x => x.id);
       if (!unsettledIds.length) return;
-      if (!confirm(`未精算の${unsettledIds.length}件をまとめて精算済みにしますか？`)) return;
+      const monthLabel = state.selectedMonth.replace('-', '年') + '月';
+      if (!confirm(`${monthLabel}の未精算${unsettledIds.length}件を精算済みにしますか？`)) return;
       try {
         const settledAt = new Date().toISOString().slice(0, 10);
         await postToGas({ action: 'settle', ids: unsettledIds, settledAt });
@@ -880,6 +890,7 @@
     document.getElementById('refreshBtn').addEventListener('click', fetchExpenses);
 
     document.getElementById('dateInput').value = new Date().toISOString().slice(0, 10);
+    document.getElementById('dashboardMonthInput').value = state.selectedMonth;
     document.getElementById('payerInput').value = getDefaultPayer();
     renderDraftItems();
     fetchExpenses();
