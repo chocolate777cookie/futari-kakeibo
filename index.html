@@ -158,7 +158,8 @@
             <span id="analyzeStatus" class="text-xs font-medium text-slate-600"></span>
           </div>
           <div id="receiptPreviewWrap" class="hidden pt-1">
-            <img id="receiptPreviewImg" alt="選択中のレシート" class="max-h-60 rounded-2xl border border-white shadow-sm object-contain bg-white" />
+            <img id="receiptPreviewImg" alt="レシート画像プレビュー" class="max-h-60 rounded-2xl border border-white shadow-sm object-contain bg-white" />
+            <p id="receiptPreviewError" class="hidden mt-2 text-xs text-amber-700">画像を表示できません。「登録済み画像を見る」からGoogleドライブで開いてください。</p>
           </div>
         </div>
 
@@ -224,6 +225,9 @@
           </div>
 
           <p id="expenseEditNotice" class="hidden rounded-xl bg-indigo-50 border border-indigo-200 px-3 py-2 text-xs text-indigo-800"></p>
+          <button id="viewExistingReceiptBtn" type="button" class="hidden w-full py-2.5 rounded-xl border border-indigo-200 bg-white text-indigo-700 text-sm font-bold hover:bg-indigo-50">
+            登録済み画像を見る
+          </button>
           <button id="submitExpenseBtn" type="submit" class="w-full py-3.5 rounded-2xl bg-gradient-to-r from-rose-500 to-amber-500 text-white font-extrabold text-sm hover:opacity-95 disabled:opacity-40 shadow-md transition">
             スプレッドシートに登録
           </button>
@@ -463,6 +467,26 @@
         errEl.classList.remove('hidden');
       };
       modal.classList.remove('hidden');
+    }
+
+    function showExistingReceiptPreview(rawUrl) {
+      const { previewSrc, fallbackSrc } = getReceiptImageUrls(rawUrl);
+      const imgEl = document.getElementById('receiptPreviewImg');
+      const errorEl = document.getElementById('receiptPreviewError');
+      imgEl.classList.remove('hidden');
+      errorEl.classList.add('hidden');
+      imgEl.dataset.fallbackUsed = '0';
+      imgEl.onerror = () => {
+        if (imgEl.dataset.fallbackUsed === '0' && fallbackSrc) {
+          imgEl.dataset.fallbackUsed = '1';
+          imgEl.src = fallbackSrc;
+          return;
+        }
+        imgEl.classList.add('hidden');
+        errorEl.classList.remove('hidden');
+      };
+      imgEl.src = previewSrc;
+      document.getElementById('receiptPreviewWrap').classList.remove('hidden');
     }
 
     async function fetchExpenses() {
@@ -722,7 +746,13 @@
       document.getElementById('payerInput').value = row.payer;
       document.getElementById('husbandRatioInput').value = String(row.husbandRatio);
       document.getElementById('receiptFileInput').value = '';
+      const previewImg = document.getElementById('receiptPreviewImg');
+      previewImg.onerror = null;
+      previewImg.removeAttribute('src');
+      document.getElementById('receiptPreviewError').classList.add('hidden');
       document.getElementById('receiptPreviewWrap').classList.add('hidden');
+      if (row.imageUrl) showExistingReceiptPreview(row.imageUrl);
+      document.getElementById('viewExistingReceiptBtn').classList.toggle('hidden', !row.imageUrl);
       document.getElementById('expenseEditNotice').textContent = row.imageUrl
         ? '現在のレシート画像は保持されます。新しい画像を選ぶと差し替わります。'
         : 'この明細にレシート画像はありません。';
@@ -747,8 +777,13 @@
       document.getElementById('payerInput').value = getDefaultPayer();
       document.getElementById('husbandRatioInput').value = '75';
       document.getElementById('receiptFileInput').value = '';
+      const previewImg = document.getElementById('receiptPreviewImg');
+      previewImg.onerror = null;
+      previewImg.removeAttribute('src');
       document.getElementById('receiptPreviewWrap').classList.add('hidden');
+      document.getElementById('receiptPreviewError').classList.add('hidden');
       document.getElementById('expenseEditNotice').classList.add('hidden');
+      document.getElementById('viewExistingReceiptBtn').classList.add('hidden');
       document.getElementById('submitExpenseBtn').textContent = 'スプレッドシートに登録';
       document.getElementById('cancelExpenseEditBtn').classList.add('hidden');
       renderDraftItems();
@@ -911,7 +946,11 @@
       const file = e.target.files?.[0];
       if (!file) return;
       state.compressedImageBase64 = await compressImageFile(file);
-      document.getElementById('receiptPreviewImg').src = state.compressedImageBase64;
+      const previewImg = document.getElementById('receiptPreviewImg');
+      previewImg.onerror = null;
+      previewImg.classList.remove('hidden');
+      document.getElementById('receiptPreviewError').classList.add('hidden');
+      previewImg.src = state.compressedImageBase64;
       document.getElementById('receiptPreviewWrap').classList.remove('hidden');
     });
 
@@ -971,7 +1010,9 @@
           state.draftItems = [];
           state.compressedImageBase64 = '';
           document.getElementById('receiptFileInput').value = '';
+          document.getElementById('receiptPreviewImg').removeAttribute('src');
           document.getElementById('receiptPreviewWrap').classList.add('hidden');
+          document.getElementById('receiptPreviewError').classList.add('hidden');
           document.getElementById('amountInput').value = '';
           document.getElementById('mainItemInput').value = '';
           renderDraftItems();
@@ -984,6 +1025,11 @@
       }
     });
     document.getElementById('cancelExpenseEditBtn').addEventListener('click', resetExpenseEditForm);
+    document.getElementById('viewExistingReceiptBtn').addEventListener('click', () => {
+      if (!state.editingImageUrl) return;
+      const store = document.getElementById('storeInput').value.trim() || '明細';
+      openReceiptModal(state.editingImageUrl, `${store}の登録済み画像`);
+    });
 
     document.getElementById('expenseListContainer').addEventListener('click', async (e) => {
       const btn = e.target.closest('button[data-action]');
