@@ -1,0 +1,888 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>ふたりの家計簿</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    :root {
+      --bg-grad: linear-gradient(160deg, #fff7ed 0%, #fdf2f8 48%, #f8fafc 100%);
+    }
+    html, body {
+      max-width: 100%;
+      overflow-x: hidden;
+      -webkit-text-size-adjust: 100%;
+      background: var(--bg-grad);
+    }
+    input, select, textarea, button {
+      max-width: 100%;
+    }
+    .glass-header {
+      background: rgba(255, 255, 255, 0.86);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+    }
+    .card-soft {
+      background: #ffffff;
+      border: 1px solid rgba(226, 232, 240, 0.9);
+      box-shadow: 0 10px 30px -12px rgba(15, 23, 42, 0.08), 0 2px 6px -1px rgba(15, 23, 42, 0.04);
+    }
+    .hero-card {
+      background: linear-gradient(135deg, #fff1f2 0%, #ffedd5 55%, #fefce8 100%);
+      border: 1px solid rgba(251, 146, 60, 0.25);
+      box-shadow: 0 14px 34px -14px rgba(234, 88, 12, 0.18);
+    }
+  </style>
+</head>
+<body class="text-slate-800 min-h-screen pb-28">
+  <!-- ヘッダー -->
+  <header class="glass-header sticky top-0 z-30 border-b border-rose-100/80">
+    <div class="max-w-3xl mx-auto px-4 py-3 flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <div class="w-9 h-9 rounded-2xl bg-gradient-to-br from-rose-500 to-amber-500 text-white flex items-center justify-center font-bold text-sm shadow-sm shrink-0">
+          2人
+        </div>
+        <div class="min-w-0">
+          <h1 class="text-base sm:text-lg font-extrabold tracking-tight text-slate-900 truncate">ふたりの家計簿</h1>
+          <p id="syncStatusText" class="text-[11px] text-slate-500 truncate">GAS URL未設定（右上の設定から入力）</p>
+        </div>
+      </div>
+      <div class="flex items-center gap-1.5 shrink-0">
+        <button id="refreshBtn" type="button" class="px-3 py-1.5 text-xs font-semibold rounded-xl border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 active:scale-[0.98] transition">
+          更新
+        </button>
+        <button id="openSettingsBtn" type="button" class="px-3 py-1.5 text-xs font-semibold rounded-xl bg-gradient-to-r from-slate-900 to-slate-700 text-white hover:opacity-95 active:scale-[0.98] transition shadow-sm">
+          設定
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- メイン -->
+  <main class="max-w-3xl mx-auto px-4 pt-4 space-y-4">
+    <!-- グローバルエラー表示 -->
+    <div id="globalErrorBox" class="hidden rounded-2xl border border-rose-300 bg-rose-50/95 text-rose-900 px-4 py-3 text-sm whitespace-pre-wrap break-words shadow-sm"></div>
+
+    <!-- ナビゲーションタブ -->
+    <nav class="grid grid-cols-3 gap-1.5 bg-white/80 border border-slate-200/80 p-1.5 rounded-2xl shadow-sm">
+      <button data-tab="dashboard" class="tab-btn py-2.5 text-xs sm:text-sm font-bold rounded-xl bg-gradient-to-r from-rose-500 to-amber-500 text-white shadow-sm transition">
+        精算・概要
+      </button>
+      <button data-tab="register" class="tab-btn py-2.5 text-xs sm:text-sm font-semibold rounded-xl text-slate-600 hover:bg-slate-100/80 transition">
+        レシート登録
+      </button>
+      <button data-tab="list" class="tab-btn py-2.5 text-xs sm:text-sm font-semibold rounded-xl text-slate-600 hover:bg-slate-100/80 transition">
+        明細一覧
+      </button>
+    </nav>
+
+    <!-- 1. ダッシュボード（未精算ベース） -->
+    <section id="tab-dashboard" class="space-y-4">
+      <div class="hero-card rounded-3xl p-5 sm:p-6 space-y-4">
+        <div class="flex flex-wrap items-start justify-between gap-3">
+          <div class="min-w-0">
+            <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/85 text-amber-800 text-[11px] font-bold border border-amber-200/70">
+              未精算ベース（対象: <span id="unsettledCount">0</span>件）
+            </span>
+            <h2 id="settlementHeadline" class="text-2xl sm:text-3xl font-extrabold text-slate-900 mt-2 tracking-tight">精算不要（¥0）</h2>
+            <p id="settlementSubText" class="text-xs text-slate-600 mt-1">settledAt が空欄の明細から立替差額を計算しています</p>
+          </div>
+          <button id="settleAllBtn" type="button" class="px-4 py-2.5 text-xs sm:text-sm font-bold rounded-2xl bg-emerald-600 text-white hover:bg-emerald-700 disabled:opacity-40 shadow-sm transition shrink-0">
+            まとめて精算済みにする
+          </button>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-1">
+          <div class="rounded-2xl bg-white/85 border border-white p-3.5 min-w-0">
+            <p class="text-[11px] font-semibold text-slate-500">未精算合計</p>
+            <p id="unsettledTotal" class="text-xl font-extrabold text-slate-900 mt-0.5">¥0</p>
+          </div>
+          <div class="rounded-2xl bg-white/85 border border-white p-3.5 min-w-0">
+            <p class="text-[11px] font-semibold text-sky-700">夫の立替（未精算）</p>
+            <p id="husbandPaidTotal" class="text-xl font-extrabold text-slate-900 mt-0.5">¥0</p>
+          </div>
+          <div class="rounded-2xl bg-white/85 border border-white p-3.5 min-w-0">
+            <p class="text-[11px] font-semibold text-rose-700">妻の立替（未精算）</p>
+            <p id="wifePaidTotal" class="text-xl font-extrabold text-slate-900 mt-0.5">¥0</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div class="card-soft rounded-3xl p-4 space-y-2.5">
+          <div class="flex items-center justify-between">
+            <h3 class="text-sm font-extrabold text-slate-800">最近の未精算明細</h3>
+            <span class="text-[11px] text-slate-400">最大5件</span>
+          </div>
+          <div id="recentUnsettledList" class="divide-y divide-slate-100 text-sm text-slate-600">
+            <p class="py-5 text-center text-slate-400 text-xs">データがありません</p>
+          </div>
+        </div>
+
+        <div class="card-soft rounded-3xl p-4 space-y-2.5">
+          <div class="flex items-center justify-between">
+            <h3 class="text-sm font-extrabold text-slate-800">未精算カテゴリ内訳</h3>
+            <span class="text-[11px] text-slate-400">割合表示</span>
+          </div>
+          <div id="categoryBreakdownList" class="space-y-2.5 text-xs">
+            <p class="py-5 text-center text-slate-400">データがありません</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2. レシート登録 -->
+    <section id="tab-register" class="hidden space-y-4">
+      <div class="card-soft rounded-3xl p-4 sm:p-6 space-y-5">
+        <div class="rounded-2xl bg-gradient-to-br from-indigo-50/80 to-rose-50/70 border border-indigo-100 p-4 space-y-3">
+          <div class="flex items-center justify-between gap-2">
+            <label class="block text-sm font-extrabold text-slate-800">レシート画像・スクショ</label>
+            <span class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-white text-indigo-700 border border-indigo-200">
+              gemini-3.5-flash-lite
+            </span>
+          </div>
+          <input id="receiptFileInput" type="file" accept="image/*" class="block w-full text-xs sm:text-sm text-slate-600 file:mr-3 file:py-2 file:px-3.5 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-slate-900 file:text-white hover:file:bg-slate-800" />
+          <div class="flex flex-wrap items-center gap-2">
+            <button id="analyzeReceiptBtn" type="button" class="px-4 py-2.5 text-xs sm:text-sm font-bold rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 text-white hover:opacity-95 disabled:opacity-40 shadow-sm">
+              AIで読み取る
+            </button>
+            <span id="analyzeStatus" class="text-xs font-medium text-slate-600"></span>
+          </div>
+          <div id="receiptPreviewWrap" class="hidden pt-1">
+            <img id="receiptPreviewImg" alt="選択中のレシート" class="max-h-60 rounded-2xl border border-white shadow-sm object-contain bg-white" />
+          </div>
+        </div>
+
+        <form id="expenseForm" class="space-y-3.5">
+          <!-- iOS重なり防止：スマホは縦積み、sm以上で2:3 -->
+          <div class="grid grid-cols-1 sm:grid-cols-5 gap-3">
+            <div class="sm:col-span-2 min-w-0">
+              <label for="dateInput" class="block text-xs font-bold text-slate-600 mb-1">日付</label>
+              <input id="dateInput" type="date" required class="min-w-0 w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm bg-slate-50/70 focus:bg-white focus:outline-none focus:ring-2 focus:ring-rose-300" />
+            </div>
+            <div class="sm:col-span-3 min-w-0">
+              <label for="storeInput" class="block text-xs font-bold text-slate-600 mb-1">店名</label>
+              <input id="storeInput" type="text" required placeholder="例: スーパー〇〇" class="min-w-0 w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm bg-slate-50/70 focus:bg-white focus:outline-none focus:ring-2 focus:ring-rose-300" />
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div class="min-w-0">
+              <label for="categoryInput" class="block text-xs font-bold text-slate-600 mb-1">カテゴリ</label>
+              <select id="categoryInput" class="min-w-0 w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm bg-slate-50/70 focus:bg-white focus:outline-none focus:ring-2 focus:ring-rose-300">
+                <option value="食費">食費</option>
+                <option value="日用品">日用品</option>
+                <option value="子ども">子ども</option>
+                <option value="外食・カフェ">外食・カフェ</option>
+                <option value="光熱・通信">光熱・通信</option>
+                <option value="医療・交通">医療・交通</option>
+                <option value="その他">その他</option>
+              </select>
+            </div>
+            <div class="min-w-0">
+              <label for="amountInput" class="block text-xs font-bold text-slate-600 mb-1">合計金額（円）</label>
+              <input id="amountInput" type="number" min="0" step="1" required class="min-w-0 w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm bg-slate-50/70 focus:bg-white focus:outline-none focus:ring-2 focus:ring-rose-300" />
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div class="min-w-0">
+              <label for="payerInput" class="block text-xs font-bold text-slate-600 mb-1">支払者</label>
+              <select id="payerInput" class="min-w-0 w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm bg-slate-50/70 focus:bg-white focus:outline-none focus:ring-2 focus:ring-rose-300">
+                <option value="夫">夫</option>
+                <option value="妻">妻</option>
+              </select>
+            </div>
+            <div class="min-w-0">
+              <label for="husbandRatioInput" class="block text-xs font-bold text-slate-600 mb-1">夫負担割合（%）</label>
+              <input id="husbandRatioInput" type="number" min="0" max="100" step="1" value="75" class="min-w-0 w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm bg-slate-50/70 focus:bg-white focus:outline-none focus:ring-2 focus:ring-rose-300" />
+            </div>
+          </div>
+
+          <!-- 商品明細（除外チェックで合計自動再計算） -->
+          <div class="rounded-2xl border border-slate-200/90 bg-slate-50/80 p-3.5 space-y-2.5">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-extrabold text-slate-700">商品明細（チェックで家族分から除外）</span>
+              <button id="addItemBtn" type="button" class="text-xs font-bold text-rose-600 hover:underline">+ 行追加</button>
+            </div>
+            <div id="itemsContainer" class="space-y-2"></div>
+          </div>
+
+          <button id="submitExpenseBtn" type="submit" class="w-full py-3.5 rounded-2xl bg-gradient-to-r from-rose-500 to-amber-500 text-white font-extrabold text-sm hover:opacity-95 disabled:opacity-40 shadow-md transition">
+            スプレッドシートに登録
+          </button>
+        </form>
+      </div>
+    </section>
+
+    <!-- 3. 明細一覧 -->
+    <section id="tab-list" class="hidden space-y-3">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="inline-flex rounded-2xl bg-white/85 border border-slate-200 p-1 shadow-sm">
+          <button data-filter="unsettled" class="filter-btn px-3 py-1.5 text-xs font-bold rounded-xl bg-slate-900 text-white">未精算のみ</button>
+          <button data-filter="all" class="filter-btn px-3 py-1.5 text-xs font-semibold rounded-xl text-slate-600">すべて</button>
+          <button data-filter="settled" class="filter-btn px-3 py-1.5 text-xs font-semibold rounded-xl text-slate-600">精算済のみ</button>
+        </div>
+        <span id="listSummaryText" class="text-xs font-semibold text-slate-500">0件</span>
+      </div>
+      <div id="expenseListContainer" class="space-y-3"></div>
+    </section>
+  </main>
+
+  <!-- 設定モーダル -->
+  <div id="settingsModal" class="hidden fixed inset-0 z-50 bg-slate-950/55 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="w-full max-w-md rounded-3xl bg-white p-5 sm:p-6 space-y-4 shadow-2xl border border-slate-100">
+      <div class="flex items-center justify-between">
+        <h2 class="text-base font-extrabold text-slate-900">設定（端末ごとに保存）</h2>
+        <button id="closeSettingsBtn" type="button" class="text-xs font-bold text-slate-500 hover:text-slate-800">閉じる</button>
+      </div>
+      <div class="space-y-3">
+        <div>
+          <label for="gasUrlInput" class="block text-xs font-bold text-slate-600 mb-1">GAS WebアプリURL（/exec）</label>
+          <input id="gasUrlInput" type="url" placeholder="https://script.google.com/macros/s/.../exec" class="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm bg-slate-50" />
+        </div>
+        <div>
+          <label for="geminiKeyInput" class="block text-xs font-bold text-slate-600 mb-1">Gemini APIキー</label>
+          <input id="geminiKeyInput" type="password" placeholder="AIza..." class="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm bg-slate-50" />
+        </div>
+        <div>
+          <label for="defaultPayerInput" class="block text-xs font-bold text-slate-600 mb-1">デフォルト支払者</label>
+          <select id="defaultPayerInput" class="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm bg-slate-50">
+            <option value="夫">夫</option>
+            <option value="妻">妻</option>
+          </select>
+        </div>
+      </div>
+      <div class="flex justify-end gap-2 pt-2">
+        <button id="saveSettingsBtn" type="button" class="px-5 py-2.5 rounded-xl bg-gradient-to-r from-rose-500 to-amber-500 text-white text-sm font-bold hover:opacity-95 shadow-sm">
+          保存して同期
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- レシート画像モーダル -->
+  <div id="receiptModal" class="hidden fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="w-full max-w-lg rounded-3xl bg-white p-4 sm:p-5 space-y-3 shadow-2xl">
+      <div class="flex items-center justify-between gap-2">
+        <h3 id="receiptModalTitle" class="text-sm font-extrabold text-slate-900 truncate">レシート画像</h3>
+        <button id="closeReceiptModalBtn" type="button" class="text-xs font-bold text-slate-500 hover:text-slate-900">閉じる</button>
+      </div>
+      <div class="rounded-2xl bg-slate-100 p-2 flex items-center justify-center min-h-[220px]">
+        <img id="receiptModalImg" alt="レシート拡大表示" class="max-h-[65vh] w-auto rounded-xl object-contain" />
+      </div>
+      <div id="receiptModalError" class="hidden rounded-xl bg-amber-50 border border-amber-300 text-amber-900 px-3 py-2 text-xs">
+        プレビューの読み込みに失敗しました。下のリンクからGoogleドライブで直接開いてください。
+      </div>
+      <div class="flex justify-end">
+        <a id="receiptModalExternalLink" href="#" target="_blank" rel="noopener noreferrer" class="px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold hover:bg-slate-800">
+          Googleドライブで開く
+        </a>
+      </div>
+    </div>
+  </div>
+
+  <!-- トースト -->
+  <div id="toast" class="hidden fixed bottom-5 left-1/2 -translate-x-1/2 z-50 rounded-full bg-slate-900/95 text-white text-xs font-semibold px-4 py-2.5 shadow-xl"></div>
+
+  <script>
+    // GitHub公開用：GAS URLは埋め込まず、各端末の設定（localStorage）から入力する
+    const DEFAULT_GAS_URL = '';
+    const GEMINI_MODEL = 'gemini-3.5-flash-lite';
+
+    const STORAGE_KEYS = {
+      gasUrl: 'futari_kakeibo_gas_url',
+      geminiKey: 'futari_kakeibo_gemini_key',
+      defaultPayer: 'futari_kakeibo_default_payer'
+    };
+
+    let state = {
+      items: [],
+      filter: 'unsettled',
+      draftItems: [],
+      compressedImageBase64: ''
+    };
+
+    function getGasUrl() {
+      return (localStorage.getItem(STORAGE_KEYS.gasUrl) || DEFAULT_GAS_URL || '').trim();
+    }
+    function getGeminiKey() {
+      return (localStorage.getItem(STORAGE_KEYS.geminiKey) || '').trim();
+    }
+    function getDefaultPayer() {
+      return localStorage.getItem(STORAGE_KEYS.defaultPayer) || '夫';
+    }
+
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.remove('hidden');
+      clearTimeout(showToast._timer);
+      showToast._timer = setTimeout(() => el.classList.add('hidden'), 2600);
+    }
+
+    function showError(msg) {
+      const box = document.getElementById('globalErrorBox');
+      if (!msg) {
+        box.classList.add('hidden');
+        box.textContent = '';
+        return;
+      }
+      box.textContent = msg;
+      box.classList.remove('hidden');
+    }
+
+    function formatYen(num) {
+      return '¥' + Number(num || 0).toLocaleString('ja-JP');
+    }
+
+    function extractDriveFileId(url) {
+      if (!url) return '';
+      const str = String(url).trim();
+      const patterns = [
+        /[?&]id=([a-zA-Z0-9_-]+)/,
+        /\/d\/([a-zA-Z0-9_-]+)/,
+        /\/file\/d\/([a-zA-Z0-9_-]+)/
+      ];
+      for (const re of patterns) {
+        const m = str.match(re);
+        if (m && m[1]) return m[1];
+      }
+      return '';
+    }
+
+    function getReceiptImageUrls(rawUrl) {
+      const id = extractDriveFileId(rawUrl);
+      if (!id) {
+        return {
+          thumbSrc: rawUrl || '',
+          previewSrc: rawUrl || '',
+          fallbackSrc: '',
+          externalUrl: rawUrl || ''
+        };
+      }
+      return {
+        thumbSrc: `https://drive.google.com/thumbnail?id=${id}&sz=w320`,
+        previewSrc: `https://drive.google.com/thumbnail?id=${id}&sz=w1200`,
+        fallbackSrc: `https://drive.google.com/uc?export=view&id=${id}`,
+        externalUrl: `https://drive.google.com/file/d/${id}/view`
+      };
+    }
+
+    function openReceiptModal(rawUrl, title = 'レシート画像') {
+      const { previewSrc, fallbackSrc, externalUrl } = getReceiptImageUrls(rawUrl);
+      const modal = document.getElementById('receiptModal');
+      const imgEl = document.getElementById('receiptModalImg');
+      const linkEl = document.getElementById('receiptModalExternalLink');
+      const errEl = document.getElementById('receiptModalError');
+
+      document.getElementById('receiptModalTitle').textContent = title || 'レシート画像';
+      errEl.classList.add('hidden');
+      linkEl.href = externalUrl || '#';
+      imgEl.dataset.fallbackUsed = '0';
+      imgEl.src = previewSrc;
+
+      imgEl.onerror = () => {
+        if (imgEl.dataset.fallbackUsed === '0' && fallbackSrc && imgEl.src !== fallbackSrc) {
+          imgEl.dataset.fallbackUsed = '1';
+          imgEl.src = fallbackSrc;
+          return;
+        }
+        errEl.classList.remove('hidden');
+      };
+      modal.classList.remove('hidden');
+    }
+
+    async function fetchExpenses() {
+      const gasUrl = getGasUrl();
+      if (!gasUrl) {
+        document.getElementById('syncStatusText').textContent = 'GAS URL未設定（右上の設定から入力）';
+        return;
+      }
+      document.getElementById('syncStatusText').textContent = '同期中...';
+      showError('');
+      try {
+        const res = await fetch(gasUrl, { method: 'GET' });
+        const text = await res.text();
+        let data;
+        try {
+          data = JSON.parse(text);
+        } catch {
+          throw new Error('GASの応答がJSONではありません: ' + text.slice(0, 200));
+        }
+        if (data.ok === false) throw new Error(data.error || 'GAS側でエラーが発生しました');
+        const rows = Array.isArray(data.items) ? data.items : (Array.isArray(data.data) ? data.data : []);
+        state.items = rows.map(r => ({
+          id: String(r.id ?? ''),
+          date: String(r.date ?? ''),
+          store: String(r.store ?? ''),
+          amount: Number(r.amount || 0),
+          category: String(r.category || 'その他'),
+          payer: r.payer === '妻' ? '妻' : '夫',
+          husbandRatio: Number(r.husbandRatio ?? 75),
+          imageUrl: String(r.imageUrl || ''),
+          items: r.items || [],
+          createdAt: String(r.createdAt || ''),
+          settledAt: String(r.settledAt || '').trim()
+        }));
+        document.getElementById('syncStatusText').textContent = '同期済 ' + new Date().toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit' });
+        renderAll();
+      } catch (err) {
+        document.getElementById('syncStatusText').textContent = '同期エラー';
+        showError('一覧の取得に失敗しました: ' + (err.message || err));
+      }
+    }
+
+    async function postToGas(payload) {
+      const gasUrl = getGasUrl();
+      if (!gasUrl) throw new Error('右上の「設定」からGAS WebアプリURLを入力してください');
+      const res = await fetch(gasUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify(payload)
+      });
+      const text = await res.text();
+      let data = {};
+      try { data = JSON.parse(text); } catch { throw new Error('GAS応答の解析に失敗: ' + text.slice(0, 200)); }
+      if (data.ok === false) throw new Error(data.error || 'GAS処理エラー');
+      return data;
+    }
+
+    function calcSettlement(items) {
+      const unsettled = items.filter(x => !x.settledAt);
+      let total = 0;
+      let husbandPaid = 0;
+      let wifePaid = 0;
+      let husbandShould = 0;
+
+      for (const row of unsettled) {
+        const amt = Number(row.amount || 0);
+        const hRatio = Math.min(100, Math.max(0, Number(row.husbandRatio ?? 75))) / 100;
+        total += amt;
+        if (row.payer === '夫') husbandPaid += amt;
+        else wifePaid += amt;
+        husbandShould += amt * hRatio;
+      }
+
+      const balance = Math.round(husbandShould - husbandPaid);
+      return { unsettled, total, husbandPaid, wifePaid, balance };
+    }
+
+    function renderDashboard() {
+      const { unsettled, total, husbandPaid, wifePaid, balance } = calcSettlement(state.items);
+      document.getElementById('unsettledCount').textContent = String(unsettled.length);
+      document.getElementById('unsettledTotal').textContent = formatYen(total);
+      document.getElementById('husbandPaidTotal').textContent = formatYen(husbandPaid);
+      document.getElementById('wifePaidTotal').textContent = formatYen(wifePaid);
+
+      const headline = document.getElementById('settlementHeadline');
+      const subText = document.getElementById('settlementSubText');
+      if (balance > 0) {
+        headline.textContent = `夫 → 妻へ ${formatYen(balance)}`;
+        subText.textContent = '負担割合ベースで夫の精算額が上回っています';
+      } else if (balance < 0) {
+        headline.textContent = `妻 → 夫へ ${formatYen(Math.abs(balance))}`;
+        subText.textContent = '負担割合ベースで妻の精算額が上回っています';
+      } else {
+        headline.textContent = '精算不要（¥0）';
+        subText.textContent = '未精算の差額はありません';
+      }
+
+      document.getElementById('settleAllBtn').disabled = unsettled.length === 0;
+
+      const wrap = document.getElementById('recentUnsettledList');
+      if (!unsettled.length) {
+        wrap.innerHTML = '<p class="py-5 text-center text-slate-400 text-xs">未精算の明細はありません</p>';
+      } else {
+        wrap.innerHTML = unsettled.slice(0, 5).map(row => `
+          <div class="py-2.5 flex items-center justify-between gap-2">
+            <div class="min-w-0">
+              <p class="font-bold text-slate-900 truncate">${escapeHtml(row.store || '店名なし')}</p>
+              <p class="text-[11px] text-slate-500">${escapeHtml(row.date)} ・ ${escapeHtml(row.payer)}払（夫${row.husbandRatio}%）</p>
+            </div>
+            <span class="font-extrabold text-slate-900 shrink-0">${formatYen(row.amount)}</span>
+          </div>
+        `).join('');
+      }
+
+      const catWrap = document.getElementById('categoryBreakdownList');
+      if (!unsettled.length || total === 0) {
+        catWrap.innerHTML = '<p class="py-5 text-center text-slate-400">集計対象がありません</p>';
+      } else {
+        const map = {};
+        for (const row of unsettled) {
+          map[row.category] = (map[row.category] || 0) + Number(row.amount || 0);
+        }
+        const sorted = Object.entries(map).sort((a, b) => b[1] - a[1]);
+        catWrap.innerHTML = sorted.map(([cat, amt]) => {
+          const pct = Math.round((amt / total) * 100);
+          return `
+            <div class="space-y-1">
+              <div class="flex items-center justify-between text-xs">
+                <span class="font-semibold text-slate-700">${escapeHtml(cat)}</span>
+                <span class="font-bold text-slate-900">${formatYen(amt)} (${pct}%)</span>
+              </div>
+              <div class="h-2 rounded-full bg-slate-100 overflow-hidden">
+                <div class="h-full rounded-full bg-gradient-to-r from-rose-400 to-amber-400" style="width:${pct}%"></div>
+              </div>
+            </div>
+          `;
+        }).join('');
+      }
+    }
+
+    function renderList() {
+      const filtered = state.items.filter(row => {
+        if (state.filter === 'unsettled') return !row.settledAt;
+        if (state.filter === 'settled') return Boolean(row.settledAt);
+        return true;
+      });
+      document.getElementById('listSummaryText').textContent = `${filtered.length}件`;
+
+      const container = document.getElementById('expenseListContainer');
+      if (!filtered.length) {
+        container.innerHTML = '<div class="card-soft rounded-3xl p-8 text-center text-sm text-slate-400">該当する明細がありません</div>';
+        return;
+      }
+
+      container.innerHTML = filtered.map(row => {
+        const isSettled = Boolean(row.settledAt);
+        const badge = isSettled
+          ? `<span class="px-2.5 py-0.5 text-[11px] font-bold rounded-full bg-emerald-100 text-emerald-800">精算済 ${escapeHtml(row.settledAt)}</span>`
+          : `<span class="px-2.5 py-0.5 text-[11px] font-bold rounded-full bg-amber-100 text-amber-800">未精算</span>`;
+
+        const urls = getReceiptImageUrls(row.imageUrl);
+        const thumbHtml = row.imageUrl
+          ? `<button type="button" data-action="view-img" data-url="${escapeAttr(row.imageUrl)}" data-store="${escapeAttr(row.store)}" class="w-16 h-16 rounded-2xl overflow-hidden border border-slate-200 bg-slate-100 shrink-0 hover:opacity-90 transition" title="レシート拡大">
+               <img src="${escapeAttr(urls.thumbSrc)}" alt="レシート" loading="lazy" class="w-full h-full object-cover" onerror="this.closest('button').classList.add('hidden')" />
+             </button>`
+          : '';
+
+        const imgBtn = row.imageUrl
+          ? `<button type="button" data-action="view-img" data-url="${escapeAttr(row.imageUrl)}" data-store="${escapeAttr(row.store)}" class="px-3 py-1.5 text-xs font-bold rounded-xl border border-indigo-200 text-indigo-700 bg-indigo-50 hover:bg-indigo-100">画像を見る</button>`
+          : '';
+
+        const toggleBtn = isSettled
+          ? `<button type="button" data-action="unsettle" data-id="${escapeAttr(row.id)}" class="px-3 py-1.5 text-xs font-semibold rounded-xl border border-slate-200 bg-white hover:bg-slate-50">未精算に戻す</button>`
+          : `<button type="button" data-action="settle" data-id="${escapeAttr(row.id)}" class="px-3 py-1.5 text-xs font-bold rounded-xl bg-emerald-600 text-white hover:bg-emerald-700">精算済にする</button>`;
+
+        return `
+          <div class="card-soft rounded-3xl p-4 space-y-3">
+            <div class="flex items-start justify-between gap-3">
+              <div class="flex items-start gap-3 min-w-0">
+                ${thumbHtml}
+                <div class="min-w-0">
+                  <div class="flex flex-wrap items-center gap-1.5">
+                    ${badge}
+                    <span class="text-xs font-medium text-slate-500">${escapeHtml(row.date)}</span>
+                    <span class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-rose-50 text-rose-700">${escapeHtml(row.category)}</span>
+                  </div>
+                  <p class="font-extrabold text-slate-900 mt-1 truncate">${escapeHtml(row.store || '店名なし')}</p>
+                  <p class="text-xs text-slate-500">支払: ${escapeHtml(row.payer)} / 割合: 夫${row.husbandRatio}%・妻${100 - row.husbandRatio}%</p>
+                </div>
+              </div>
+              <p class="text-lg font-extrabold text-slate-900 shrink-0">${formatYen(row.amount)}</p>
+            </div>
+            <div class="flex flex-wrap items-center justify-end gap-2 pt-2.5 border-t border-slate-100">
+              ${imgBtn}
+              ${toggleBtn}
+              <button type="button" data-action="delete" data-id="${escapeAttr(row.id)}" class="px-3 py-1.5 text-xs font-semibold rounded-xl border border-rose-200 text-rose-700 hover:bg-rose-50">削除</button>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function renderDraftItems() {
+      const wrap = document.getElementById('itemsContainer');
+      if (!state.draftItems.length) {
+        wrap.innerHTML = '<p class="text-xs text-slate-400">明細なし（合計金額を直接入力できます）</p>';
+        return;
+      }
+      wrap.innerHTML = state.draftItems.map((it, idx) => `
+        <div class="flex items-center gap-2 bg-white border border-slate-200 rounded-xl p-2">
+          <input type="checkbox" ${it.excluded ? 'checked' : ''} data-idx="${idx}" class="item-exclude w-4 h-4 accent-rose-600" title="家族分から除外" />
+          <input type="text" value="${escapeAttr(it.name)}" data-idx="${idx}" class="item-name flex-1 min-w-0 text-xs border border-slate-200 rounded-lg px-2 py-1.5 ${it.excluded ? 'line-through text-slate-400' : ''}" placeholder="商品名" />
+          <input type="number" value="${Number(it.price || 0)}" data-idx="${idx}" class="item-price w-24 text-xs text-right border border-slate-200 rounded-lg px-2 py-1.5" />
+        </div>
+      `).join('');
+    }
+
+    function recalcAmountFromDraftItems() {
+      if (!state.draftItems.length) return;
+      const sum = state.draftItems
+        .filter(it => !it.excluded)
+        .reduce((acc, it) => acc + Number(it.price || 0), 0);
+      document.getElementById('amountInput').value = String(Math.round(sum));
+    }
+
+    function renderAll() {
+      renderDashboard();
+      renderList();
+    }
+
+    function escapeHtml(s) {
+      return String(s ?? '').replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
+    }
+    function escapeAttr(s) {
+      return escapeHtml(s);
+    }
+
+    function compressImageFile(file, maxSide = 1280, quality = 0.8) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => {
+          const img = new Image();
+          img.onload = () => {
+            let { width, height } = img;
+            if (width > maxSide || height > maxSide) {
+              if (width >= height) {
+                height = Math.round((height * maxSide) / width);
+                width = maxSide;
+              } else {
+                width = Math.round((width * maxSide) / height);
+                height = maxSide;
+              }
+            }
+            const canvas = document.createElement('canvas');
+            canvas.width = width;
+            canvas.height = height;
+            const ctx = canvas.getContext('2d');
+            ctx.drawImage(img, 0, 0, width, height);
+            resolve(canvas.toDataURL('image/jpeg', quality));
+          };
+          img.onerror = reject;
+          img.src = reader.result;
+        };
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
+      });
+    }
+
+    async function analyzeReceipt() {
+      const apiKey = getGeminiKey();
+      if (!apiKey) {
+        showError('設定からGemini APIキーを入力してください。');
+        return;
+      }
+      if (!state.compressedImageBase64) {
+        showError('先にレシート画像を選択してください。');
+        return;
+      }
+      showError('');
+      const btn = document.getElementById('analyzeReceiptBtn');
+      const status = document.getElementById('analyzeStatus');
+      btn.disabled = true;
+      status.textContent = '解析中...';
+
+      try {
+        const base64Data = state.compressedImageBase64.split(',')[1];
+        const url = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent?key=${encodeURIComponent(apiKey)}`;
+        const body = {
+          contents: [{
+            parts: [
+              {
+                text: 'このレシート画像を読み取り、JSONのみで返してください。形式: {"date":"YYYY-MM-DD","store":"店名","category":"食費|日用品|子ども|外食・カフェ|光熱・通信|医療・交通|その他","total":数値,"items":[{"name":"商品名","price":数値}]}'
+              },
+              { inlineData: { mimeType: 'image/jpeg', data: base64Data } }
+            ]
+          }],
+          generationConfig: { responseMimeType: 'application/json' }
+        };
+
+        const res = await fetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body)
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(`Gemini APIエラー (${res.status}): ${data?.error?.message || JSON.stringify(data)}`);
+        const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text || '{}';
+        const parsed = JSON.parse(rawText);
+
+        if (parsed.date) document.getElementById('dateInput').value = parsed.date;
+        if (parsed.store) document.getElementById('storeInput').value = parsed.store;
+        if (parsed.category) document.getElementById('categoryInput').value = parsed.category;
+        if (typeof parsed.total === 'number') document.getElementById('amountInput').value = String(Math.round(parsed.total));
+
+        state.draftItems = Array.isArray(parsed.items)
+          ? parsed.items.map(x => ({ name: String(x.name || ''), price: Number(x.price || 0), excluded: false }))
+          : [];
+        renderDraftItems();
+        status.textContent = '読み取り完了';
+        showToast('レシートを読み取りました');
+      } catch (err) {
+        status.textContent = '失敗';
+        showError(err.message || String(err));
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    document.querySelectorAll('.tab-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const target = btn.dataset.tab;
+        document.querySelectorAll('.tab-btn').forEach(b => {
+          b.className = 'tab-btn py-2.5 text-xs sm:text-sm font-semibold rounded-xl text-slate-600 hover:bg-slate-100/80 transition';
+        });
+        btn.className = 'tab-btn py-2.5 text-xs sm:text-sm font-bold rounded-xl bg-gradient-to-r from-rose-500 to-amber-500 text-white shadow-sm transition';
+        ['dashboard', 'register', 'list'].forEach(id => {
+          document.getElementById('tab-' + id).classList.toggle('hidden', id !== target);
+        });
+      });
+    });
+
+    document.querySelectorAll('.filter-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.filter = btn.dataset.filter;
+        document.querySelectorAll('.filter-btn').forEach(b => {
+          b.className = 'filter-btn px-3 py-1.5 text-xs font-semibold rounded-xl text-slate-600';
+        });
+        btn.className = 'filter-btn px-3 py-1.5 text-xs font-bold rounded-xl bg-slate-900 text-white';
+        renderList();
+      });
+    });
+
+    document.getElementById('receiptFileInput').addEventListener('change', async (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      state.compressedImageBase64 = await compressImageFile(file);
+      document.getElementById('receiptPreviewImg').src = state.compressedImageBase64;
+      document.getElementById('receiptPreviewWrap').classList.remove('hidden');
+    });
+
+    document.getElementById('analyzeReceiptBtn').addEventListener('click', analyzeReceipt);
+
+    document.getElementById('addItemBtn').addEventListener('click', () => {
+      state.draftItems.push({ name: '', price: 0, excluded: false });
+      renderDraftItems();
+    });
+
+    document.getElementById('itemsContainer').addEventListener('input', (e) => {
+      const idx = Number(e.target.dataset.idx);
+      if (Number.isNaN(idx) || !state.draftItems[idx]) return;
+      if (e.target.classList.contains('item-name')) state.draftItems[idx].name = e.target.value;
+      if (e.target.classList.contains('item-price')) {
+        state.draftItems[idx].price = Number(e.target.value || 0);
+        recalcAmountFromDraftItems();
+      }
+    });
+
+    document.getElementById('itemsContainer').addEventListener('change', (e) => {
+      const idx = Number(e.target.dataset.idx);
+      if (Number.isNaN(idx) || !state.draftItems[idx]) return;
+      if (e.target.classList.contains('item-exclude')) {
+        state.draftItems[idx].excluded = e.target.checked;
+        renderDraftItems();
+        recalcAmountFromDraftItems();
+      }
+    });
+
+    document.getElementById('expenseForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const submitBtn = document.getElementById('submitExpenseBtn');
+      submitBtn.disabled = true;
+      showError('');
+      try {
+        const payload = {
+          action: 'create',
+          date: document.getElementById('dateInput').value,
+          store: document.getElementById('storeInput').value.trim(),
+          category: document.getElementById('categoryInput').value,
+          amount: Number(document.getElementById('amountInput').value || 0),
+          payer: document.getElementById('payerInput').value,
+          husbandRatio: Number(document.getElementById('husbandRatioInput').value ?? 75),
+          items: state.draftItems,
+          imageBase64: state.compressedImageBase64 || ''
+        };
+        await postToGas(payload);
+        showToast('登録しました');
+        state.draftItems = [];
+        state.compressedImageBase64 = '';
+        document.getElementById('receiptFileInput').value = '';
+        document.getElementById('receiptPreviewWrap').classList.add('hidden');
+        document.getElementById('amountInput').value = '';
+        renderDraftItems();
+        await fetchExpenses();
+      } catch (err) {
+        showError('登録に失敗しました: ' + (err.message || err));
+      } finally {
+        submitBtn.disabled = false;
+      }
+    });
+
+    document.getElementById('expenseListContainer').addEventListener('click', async (e) => {
+      const btn = e.target.closest('button[data-action]');
+      if (!btn) return;
+      const action = btn.dataset.action;
+      if (action === 'view-img') {
+        openReceiptModal(btn.dataset.url, btn.dataset.store);
+        return;
+      }
+      const id = btn.dataset.id;
+      try {
+        if (action === 'settle') {
+          const settledAt = new Date().toISOString().slice(0, 10);
+          await postToGas({ action: 'settle', ids: [id], settledAt });
+          showToast('精算済にしました');
+        } else if (action === 'unsettle') {
+          await postToGas({ action: 'unsettle', ids: [id] });
+          showToast('未精算に戻しました');
+        } else if (action === 'delete') {
+          if (!confirm('この明細を削除しますか？')) return;
+          await postToGas({ action: 'delete', id });
+          showToast('削除しました');
+        }
+        await fetchExpenses();
+      } catch (err) {
+        showError(err.message || String(err));
+      }
+    });
+
+    document.getElementById('settleAllBtn').addEventListener('click', async () => {
+      const unsettledIds = state.items.filter(x => !x.settledAt).map(x => x.id);
+      if (!unsettledIds.length) return;
+      if (!confirm(`未精算の${unsettledIds.length}件をまとめて精算済みにしますか？`)) return;
+      try {
+        const settledAt = new Date().toISOString().slice(0, 10);
+        await postToGas({ action: 'settle', ids: unsettledIds, settledAt });
+        showToast('まとめて精算済にしました');
+        await fetchExpenses();
+      } catch (err) {
+        showError(err.message || String(err));
+      }
+    });
+
+    document.getElementById('openSettingsBtn').addEventListener('click', () => {
+      document.getElementById('gasUrlInput').value = getGasUrl();
+      document.getElementById('geminiKeyInput').value = getGeminiKey();
+      document.getElementById('defaultPayerInput').value = getDefaultPayer();
+      document.getElementById('settingsModal').classList.remove('hidden');
+    });
+    document.getElementById('closeSettingsBtn').addEventListener('click', () => {
+      document.getElementById('settingsModal').classList.add('hidden');
+    });
+    document.getElementById('saveSettingsBtn').addEventListener('click', async () => {
+      localStorage.setItem(STORAGE_KEYS.gasUrl, document.getElementById('gasUrlInput').value.trim());
+      localStorage.setItem(STORAGE_KEYS.geminiKey, document.getElementById('geminiKeyInput').value.trim());
+      const payer = document.getElementById('defaultPayerInput').value;
+      localStorage.setItem(STORAGE_KEYS.defaultPayer, payer);
+      document.getElementById('payerInput').value = payer;
+      document.getElementById('settingsModal').classList.add('hidden');
+      showToast('設定を保存しました');
+      await fetchExpenses();
+    });
+
+    document.getElementById('closeReceiptModalBtn').addEventListener('click', () => {
+      document.getElementById('receiptModal').classList.add('hidden');
+    });
+    document.getElementById('refreshBtn').addEventListener('click', fetchExpenses);
+
+    document.getElementById('dateInput').value = new Date().toISOString().slice(0, 10);
+    document.getElementById('payerInput').value = getDefaultPayer();
+    renderDraftItems();
+    fetchExpenses();
+  </script>
+</body>
+</html>
