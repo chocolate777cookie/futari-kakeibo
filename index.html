@@ -345,6 +345,23 @@
       return `${part('year')}-${part('month')}-${part('day')}`;
     }
 
+    function addOneCalendarDay(dateString) {
+      const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(dateString || ''));
+      if (!match) return '';
+      const [, yearText, monthText, dayText] = match;
+      const year = Number(yearText);
+      const month = Number(monthText);
+      const day = Number(dayText);
+      const date = new Date(Date.UTC(year, month - 1, day));
+      if (
+        date.getUTCFullYear() !== year ||
+        date.getUTCMonth() !== month - 1 ||
+        date.getUTCDate() !== day
+      ) return '';
+      date.setUTCDate(date.getUTCDate() + 1);
+      return date.toISOString().slice(0, 10);
+    }
+
     function getCurrentMonth() {
       return getJapanDateString().slice(0, 7);
     }
@@ -881,7 +898,8 @@
           contents: [{
             parts: [
               {
-                text: 'このレシート画像を読み取り、JSONのみで返してください。形式: {"date":"YYYY-MM-DD","store":"店名","mainItem":"主な品目","category":"食費|日用品|子ども|外食・カフェ|光熱・通信|医療・交通|その他","total":数値,"items":[{"name":"商品名","price":数値}]}' +
+                text: 'このレシート画像を読み取り、JSONのみで返してください。形式: {"date":"YYYY-MM-DD","store":"店名","amazonQualifiedInvoice":false,"invoiceIssueDate":"YYYY-MM-DDまたは空文字","mainItem":"主な品目","category":"食費|日用品|子ども|外食・カフェ|光熱・通信|医療・交通|その他","total":数値,"items":[{"name":"商品名","price":数値}]}' +
+                  'Amazonの適格請求書と明確に判別できる場合はamazonQualifiedInvoiceをtrueにし、storeを「アマゾンジャパン合同会社」、invoiceIssueDateを請求書発行日にしてください。この場合dateは空文字で構いません。購入日はアプリ側で請求書発行日の翌暦日に設定します。注文日・出荷日・配送日を使わないでください。発行日が読み取れない場合はinvoiceIssueDateを空文字にしてください。Amazonの適格請求書でない場合はamazonQualifiedInvoiceをfalse、invoiceIssueDateを空文字とし、通常どおり読み取ってください。' +
                   '主な品目は、商品種類が1〜2種類ならカテゴリ名ではなく商品名を記録してください。商品名やブランド名が読み取れる場合はその表記を使い、例として紅茶花伝1種類なら「紅茶花伝」、紅茶花伝とパンの2種類なら「紅茶花伝、パン」とします。数量ではなく異なる商品種類の数で判断してください。3種類以上なら個別の商品名を列挙せず代表カテゴリに要約し、食品中心なら「食品」、日用品中心なら「日用品」または「洗剤」、食品と洗剤が混在する場合は「食品・洗剤」のようにカテゴリを「・」でつないでください。商品名が判別できない場合は推測せず、代表カテゴリを使ってください。'
               },
               { inlineData: { mimeType, data: base64Data } }
@@ -900,8 +918,18 @@
         const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text || '{}';
         const parsed = JSON.parse(rawText);
 
-        if (parsed.date) document.getElementById('dateInput').value = parsed.date;
-        if (parsed.store) document.getElementById('storeInput').value = parsed.store;
+        let purchaseDate = parsed.date;
+        let store = parsed.store;
+        if (parsed.amazonQualifiedInvoice === true) {
+          purchaseDate = addOneCalendarDay(parsed.invoiceIssueDate);
+          if (!purchaseDate) {
+            throw new Error('Amazon適格請求書の発行日を読み取れませんでした。購入日を確認して手入力してください。');
+          }
+          store = 'アマゾンジャパン合同会社';
+        }
+
+        if (purchaseDate) document.getElementById('dateInput').value = purchaseDate;
+        if (store) document.getElementById('storeInput').value = store;
         if (typeof parsed.mainItem === 'string') document.getElementById('mainItemInput').value = parsed.mainItem;
         if (parsed.category) document.getElementById('categoryInput').value = parsed.category;
         if (typeof parsed.total === 'number') document.getElementById('amountInput').value = String(Math.round(parsed.total));
