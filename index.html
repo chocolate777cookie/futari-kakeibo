@@ -489,6 +489,13 @@
       document.getElementById('receiptPreviewWrap').classList.remove('hidden');
     }
 
+    function updateAnalyzeReceiptButtonLabel() {
+      const usesSavedImage = state.editingId && state.editingImageUrl && !state.compressedImageBase64;
+      document.getElementById('analyzeReceiptBtn').textContent = usesSavedImage
+        ? '既存画像からAIで再読み込み'
+        : 'AIで読み取る';
+    }
+
     async function fetchExpenses() {
       const gasUrl = getGasUrl();
       if (!gasUrl) {
@@ -735,6 +742,7 @@
       state.editingId = row.id;
       state.editingImageUrl = row.imageUrl;
       state.compressedImageBase64 = '';
+      updateAnalyzeReceiptButtonLabel();
       document.getElementById('dateInput').value = row.date;
       document.getElementById('storeInput').value = row.store;
       document.getElementById('mainItemInput').value = row.mainItem;
@@ -769,6 +777,7 @@
       state.editingImageUrl = '';
       state.draftItems = [];
       state.compressedImageBase64 = '';
+      updateAnalyzeReceiptButtonLabel();
       document.getElementById('dateInput').value = getJapanDateString();
       document.getElementById('storeInput').value = '';
       document.getElementById('mainItemInput').value = '';
@@ -846,7 +855,8 @@
         showError('設定からGemini APIキーを入力してください。');
         return;
       }
-      if (!state.compressedImageBase64) {
+      const hasSavedImage = Boolean(state.editingId && state.editingImageUrl);
+      if (!state.compressedImageBase64 && !hasSavedImage) {
         showError('先にレシート画像を選択してください。');
         return;
       }
@@ -854,10 +864,18 @@
       const btn = document.getElementById('analyzeReceiptBtn');
       const status = document.getElementById('analyzeStatus');
       btn.disabled = true;
-      status.textContent = '解析中...';
+      status.textContent = state.compressedImageBase64 ? '解析中...' : '登録済み画像を読み込み中...';
 
       try {
-        const base64Data = state.compressedImageBase64.split(',')[1];
+        let imageDataUrl = state.compressedImageBase64;
+        if (!imageDataUrl) {
+          const imageData = await postToGas({ action: 'getImage', id: state.editingId });
+          imageDataUrl = imageData.imageBase64;
+        }
+        const [dataUrlHeader, base64Data] = String(imageDataUrl || '').split(',', 2);
+        const mimeType = dataUrlHeader.match(/^data:(image\/[^;]+);base64$/)?.[1];
+        if (!base64Data || !mimeType) throw new Error('登録済み画像をAI解析用に読み込めませんでした');
+        status.textContent = '解析中...';
         const url = `https://generativelanguage.googleapis.com/v1beta/models/${getGeminiModel()}:generateContent?key=${encodeURIComponent(apiKey)}`;
         const body = {
           contents: [{
@@ -866,7 +884,7 @@
                 text: 'このレシート画像を読み取り、JSONのみで返してください。形式: {"date":"YYYY-MM-DD","store":"店名","mainItem":"主な品目","category":"食費|日用品|子ども|外食・カフェ|光熱・通信|医療・交通|その他","total":数値,"items":[{"name":"商品名","price":数値}]}' +
                   '主な品目は商品明細を短く要約してください。食品を多く買った場合は「食品」、洗剤だけなら「洗剤」、食品と洗剤が混在する場合は「食品・洗剤」のように代表カテゴリを「・」でつないでください。全商品の列挙は不要です。'
               },
-              { inlineData: { mimeType: 'image/jpeg', data: base64Data } }
+              { inlineData: { mimeType, data: base64Data } }
             ]
           }],
           generationConfig: { responseMimeType: 'application/json' }
@@ -952,6 +970,7 @@
       document.getElementById('receiptPreviewError').classList.add('hidden');
       previewImg.src = state.compressedImageBase64;
       document.getElementById('receiptPreviewWrap').classList.remove('hidden');
+      updateAnalyzeReceiptButtonLabel();
     });
 
     document.getElementById('analyzeReceiptBtn').addEventListener('click', analyzeReceipt);
