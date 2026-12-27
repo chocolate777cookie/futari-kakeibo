@@ -81,7 +81,11 @@
     <section id="tab-dashboard" class="space-y-4">
       <div class="card-soft rounded-2xl p-3.5 flex flex-wrap items-center justify-between gap-2">
         <label for="dashboardMonthInput" class="text-xs font-bold text-slate-600">表示する月</label>
-        <input id="dashboardMonthInput" type="month" class="rounded-xl border border-slate-200 px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-rose-300" />
+        <div class="flex items-center gap-2">
+          <button id="prevDashboardMonthBtn" type="button" aria-label="前の月" title="前の月" class="w-9 h-9 rounded-xl border border-slate-200 bg-white text-lg font-bold text-slate-600 hover:bg-slate-50">←</button>
+          <input id="dashboardMonthInput" type="month" class="rounded-xl border border-slate-200 px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-rose-300" />
+          <button id="nextDashboardMonthBtn" type="button" aria-label="次の月" title="次の月" class="w-9 h-9 rounded-xl border border-slate-200 bg-white text-lg font-bold text-slate-600 hover:bg-slate-50">→</button>
+        </div>
       </div>
       <div class="hero-card rounded-3xl p-5 sm:p-6 space-y-4">
         <div class="flex flex-wrap items-start justify-between gap-3">
@@ -142,8 +146,8 @@
         <div class="rounded-2xl bg-gradient-to-br from-indigo-50/80 to-rose-50/70 border border-indigo-100 p-4 space-y-3">
           <div class="flex items-center justify-between gap-2">
             <label class="block text-sm font-extrabold text-slate-800">レシート画像・スクショ</label>
-            <span class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-white text-indigo-700 border border-indigo-200">
-              gemini-3.5-flash-lite
+            <span id="geminiModelBadge" class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-white text-indigo-700 border border-indigo-200">
+              Gemini 3.5 Flash-Lite
             </span>
           </div>
           <input id="receiptFileInput" type="file" accept="image/*" class="block w-full text-xs sm:text-sm text-slate-600 file:mr-3 file:py-2 file:px-3.5 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-slate-900 file:text-white hover:file:bg-slate-800" />
@@ -249,6 +253,16 @@
         <div>
           <label for="geminiKeyInput" class="block text-xs font-bold text-slate-600 mb-1">Gemini APIキー</label>
           <input id="geminiKeyInput" type="password" placeholder="AIza..." class="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm bg-slate-50" />
+          <p class="mt-1 text-[11px] text-slate-500">
+            <a href="https://ai.google.dev/gemini-api/docs/api-key" target="_blank" rel="noopener noreferrer" class="font-semibold text-indigo-700 hover:underline">Gemini APIキーの取得方法・発行（Google公式）</a>
+          </p>
+        </div>
+        <div>
+          <label for="geminiModelInput" class="block text-xs font-bold text-slate-600 mb-1">レシート読み取りモデル</label>
+          <select id="geminiModelInput" class="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm bg-slate-50">
+            <option value="gemini-3.5-flash-lite">Gemini 3.5 Flash-Lite（軽量）</option>
+            <option value="gemini-3.8-flash">Gemini 3.8 Flash（高性能）</option>
+          </select>
         </div>
         <div>
           <label for="defaultPayerInput" class="block text-xs font-bold text-slate-600 mb-1">デフォルト支払者</label>
@@ -293,17 +307,28 @@
   <script>
     // GitHub公開用：GAS URLは埋め込まず、各端末の設定（localStorage）から入力する
     const DEFAULT_GAS_URL = '';
-    const GEMINI_MODEL = 'gemini-3.5-flash-lite';
+    const DEFAULT_GEMINI_MODEL = 'gemini-3.5-flash-lite';
+    const GEMINI_MODELS = {
+      'gemini-3.5-flash-lite': 'Gemini 3.5 Flash-Lite',
+      'gemini-3.8-flash': 'Gemini 3.8 Flash'
+    };
 
     const STORAGE_KEYS = {
       gasUrl: 'futari_kakeibo_gas_url',
       geminiKey: 'futari_kakeibo_gemini_key',
+      geminiModel: 'futari_kakeibo_gemini_model',
       defaultPayer: 'futari_kakeibo_default_payer'
     };
 
     function getCurrentMonth() {
       const now = new Date();
       return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+    }
+
+    function shiftMonth(month, offset) {
+      const [year, monthNumber] = month.split('-').map(Number);
+      const shifted = new Date(year, monthNumber - 1 + offset, 1);
+      return `${shifted.getFullYear()}-${String(shifted.getMonth() + 1).padStart(2, '0')}`;
     }
 
     let state = {
@@ -319,6 +344,15 @@
     }
     function getGeminiKey() {
       return (localStorage.getItem(STORAGE_KEYS.geminiKey) || '').trim();
+    }
+    function getGeminiModel() {
+      const model = localStorage.getItem(STORAGE_KEYS.geminiModel);
+      return Object.prototype.hasOwnProperty.call(GEMINI_MODELS, model)
+        ? model
+        : DEFAULT_GEMINI_MODEL;
+    }
+    function updateGeminiModelBadge() {
+      document.getElementById('geminiModelBadge').textContent = GEMINI_MODELS[getGeminiModel()];
     }
     function getDefaultPayer() {
       return localStorage.getItem(STORAGE_KEYS.defaultPayer) || '夫';
@@ -679,7 +713,7 @@
 
       try {
         const base64Data = state.compressedImageBase64.split(',')[1];
-        const url = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent?key=${encodeURIComponent(apiKey)}`;
+        const url = `https://generativelanguage.googleapis.com/v1beta/models/${getGeminiModel()}:generateContent?key=${encodeURIComponent(apiKey)}`;
         const body = {
           contents: [{
             parts: [
@@ -746,7 +780,18 @@
     });
 
     document.getElementById('dashboardMonthInput').addEventListener('change', (e) => {
-      state.selectedMonth = e.target.value;
+      state.selectedMonth = e.target.value || getCurrentMonth();
+      e.target.value = state.selectedMonth;
+      renderDashboard();
+    });
+    document.getElementById('prevDashboardMonthBtn').addEventListener('click', () => {
+      state.selectedMonth = shiftMonth(state.selectedMonth, -1);
+      document.getElementById('dashboardMonthInput').value = state.selectedMonth;
+      renderDashboard();
+    });
+    document.getElementById('nextDashboardMonthBtn').addEventListener('click', () => {
+      state.selectedMonth = shiftMonth(state.selectedMonth, 1);
+      document.getElementById('dashboardMonthInput').value = state.selectedMonth;
       renderDashboard();
     });
 
@@ -867,6 +912,7 @@
     document.getElementById('openSettingsBtn').addEventListener('click', () => {
       document.getElementById('gasUrlInput').value = getGasUrl();
       document.getElementById('geminiKeyInput').value = getGeminiKey();
+      document.getElementById('geminiModelInput').value = getGeminiModel();
       document.getElementById('defaultPayerInput').value = getDefaultPayer();
       document.getElementById('settingsModal').classList.remove('hidden');
     });
@@ -874,8 +920,15 @@
       document.getElementById('settingsModal').classList.add('hidden');
     });
     document.getElementById('saveSettingsBtn').addEventListener('click', async () => {
+      const geminiModel = document.getElementById('geminiModelInput').value;
+      if (!Object.prototype.hasOwnProperty.call(GEMINI_MODELS, geminiModel)) {
+        showError('レシート読み取りモデルの選択が正しくありません。');
+        return;
+      }
       localStorage.setItem(STORAGE_KEYS.gasUrl, document.getElementById('gasUrlInput').value.trim());
       localStorage.setItem(STORAGE_KEYS.geminiKey, document.getElementById('geminiKeyInput').value.trim());
+      localStorage.setItem(STORAGE_KEYS.geminiModel, geminiModel);
+      updateGeminiModelBadge();
       const payer = document.getElementById('defaultPayerInput').value;
       localStorage.setItem(STORAGE_KEYS.defaultPayer, payer);
       document.getElementById('payerInput').value = payer;
@@ -892,6 +945,8 @@
     document.getElementById('dateInput').value = new Date().toISOString().slice(0, 10);
     document.getElementById('dashboardMonthInput').value = state.selectedMonth;
     document.getElementById('payerInput').value = getDefaultPayer();
+    document.getElementById('geminiModelInput').value = getGeminiModel();
+    updateGeminiModelBadge();
     renderDraftItems();
     fetchExpenses();
   </script>
