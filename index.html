@@ -166,7 +166,7 @@
           <!-- iOS重なり防止：スマホは縦積み、sm以上で2:3 -->
           <div class="grid grid-cols-1 sm:grid-cols-5 gap-3">
             <div class="sm:col-span-2 min-w-0">
-              <label for="dateInput" class="block text-xs font-bold text-slate-600 mb-1">日付</label>
+              <label for="dateInput" class="block text-xs font-bold text-slate-600 mb-1">購入日</label>
               <input id="dateInput" type="date" required class="min-w-0 w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm bg-slate-50/70 focus:bg-white focus:outline-none focus:ring-2 focus:ring-rose-300" />
             </div>
             <div class="sm:col-span-3 min-w-0">
@@ -320,9 +320,26 @@
       defaultPayer: 'futari_kakeibo_default_payer'
     };
 
+    function getJapanDateString(date = new Date()) {
+      const parts = new Intl.DateTimeFormat('en', {
+        timeZone: 'Asia/Tokyo',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit'
+      }).formatToParts(date);
+      const part = type => parts.find(x => x.type === type)?.value || '';
+      return `${part('year')}-${part('month')}-${part('day')}`;
+    }
+
     function getCurrentMonth() {
-      const now = new Date();
-      return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+      return getJapanDateString().slice(0, 7);
+    }
+
+    function normalizePurchaseDate(value) {
+      const text = String(value ?? '').trim();
+      if (!text || /^\d{4}-\d{2}-\d{2}$/.test(text)) return text;
+      const date = new Date(text);
+      return Number.isNaN(date.getTime()) ? text : getJapanDateString(date);
     }
 
     function shiftMonth(month, offset) {
@@ -457,7 +474,7 @@
         const rows = Array.isArray(data.items) ? data.items : (Array.isArray(data.data) ? data.data : []);
         state.items = rows.map(r => ({
           id: String(r.id ?? ''),
-          date: String(r.date ?? ''),
+          date: normalizePurchaseDate(r.date),
           store: String(r.store ?? ''),
           amount: Number(r.amount || 0),
           category: String(r.category || 'その他'),
@@ -542,7 +559,7 @@
           <div class="py-2.5 flex items-center justify-between gap-2">
             <div class="min-w-0">
               <p class="font-bold text-slate-900 truncate">${escapeHtml(row.store || '店名なし')}</p>
-              <p class="text-[11px] text-slate-500">${escapeHtml(row.date)} ・ ${escapeHtml(row.payer)}払（夫${row.husbandRatio}%）</p>
+              <p class="text-[11px] text-slate-500">購入日 ${escapeHtml(row.date)} ・ ${escapeHtml(row.payer)}払（夫${row.husbandRatio}%）</p>
             </div>
             <span class="font-extrabold text-slate-900 shrink-0">${formatYen(row.amount)}</span>
           </div>
@@ -610,7 +627,7 @@
                 <div class="min-w-0">
                   <div class="flex flex-wrap items-center gap-1.5">
                     ${badge}
-                    <span class="text-xs font-medium text-slate-500">${escapeHtml(row.date)}</span>
+                    <span class="text-xs font-medium text-slate-500">購入日 ${escapeHtml(row.date)}</span>
                     <span class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-rose-50 text-rose-700">${escapeHtml(row.category)}</span>
                   </div>
                   <p class="font-extrabold text-slate-900 mt-1 truncate">${escapeHtml(row.store || '店名なし')}</p>
@@ -874,7 +891,7 @@
       const id = btn.dataset.id;
       try {
         if (action === 'settle') {
-          const settledAt = new Date().toISOString().slice(0, 10);
+          const settledAt = getJapanDateString();
           await postToGas({ action: 'settle', ids: [id], settledAt });
           showToast('精算済にしました');
         } else if (action === 'unsettle') {
@@ -900,7 +917,7 @@
       const monthLabel = state.selectedMonth.replace('-', '年') + '月';
       if (!confirm(`${monthLabel}の未精算${unsettledIds.length}件を精算済みにしますか？`)) return;
       try {
-        const settledAt = new Date().toISOString().slice(0, 10);
+        const settledAt = getJapanDateString();
         await postToGas({ action: 'settle', ids: unsettledIds, settledAt });
         showToast('まとめて精算済にしました');
         await fetchExpenses();
@@ -942,7 +959,7 @@
     });
     document.getElementById('refreshBtn').addEventListener('click', fetchExpenses);
 
-    document.getElementById('dateInput').value = new Date().toISOString().slice(0, 10);
+    document.getElementById('dateInput').value = getJapanDateString();
     document.getElementById('dashboardMonthInput').value = state.selectedMonth;
     document.getElementById('payerInput').value = getDefaultPayer();
     document.getElementById('geminiModelInput').value = getGeminiModel();
