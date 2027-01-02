@@ -33,6 +33,15 @@
       border: 1px solid rgba(251, 146, 60, 0.25);
       box-shadow: 0 14px 34px -14px rgba(234, 88, 12, 0.18);
     }
+    .view-btn { min-height: 48px; border-radius: 14px; font-size: 14px; font-weight: 600; color: #475569; }
+    .view-btn[aria-current="page"] { background: #ffe4e6; color: #9f1239; font-weight: 800; }
+    #viewNav { padding-bottom: calc(6px + env(safe-area-inset-bottom)); }
+    .plan-row { display: grid; grid-template-columns: 44px minmax(0, 1fr) minmax(0, 1fr); gap: 8px; padding: 6px 0; align-items: center; }
+    .plan-cell { display: flex; min-height: 48px; border-radius: 14px; overflow: hidden; }
+    .plan-cell button { touch-action: manipulation; }
+    .plan-status { flex: 1; min-width: 0; font-weight: 800; }
+    .plan-dinner { width: 46px; font-size: 12px; line-height: 1.2; color: #475569; border-left: 1px solid rgba(255, 255, 255, 0.8); }
+    .plan-dinner[aria-pressed="true"] { background: #9f1239; color: #fff; font-weight: 700; }
   </style>
 </head>
 <body class="text-slate-800 min-h-screen pb-28">
@@ -64,6 +73,47 @@
     <!-- グローバルエラー表示 -->
     <div id="globalErrorBox" class="hidden rounded-2xl border border-rose-300 bg-rose-50/95 text-rose-900 px-4 py-3 text-sm whitespace-pre-wrap break-words shadow-sm"></div>
 
+    <!-- 買い物リスト -->
+    <section id="view-shopping" class="hidden space-y-4">
+      <p class="home-locked hidden card-soft rounded-3xl p-5 text-sm text-slate-600">右上の「設定」で合言葉を入力すると使えます。</p>
+      <div class="home-content card-soft rounded-3xl p-4 space-y-3">
+        <div class="flex items-center justify-between gap-2">
+          <h2 class="text-base font-extrabold text-slate-900">買い物リスト</h2>
+          <span id="shoppingCount" class="text-xs font-semibold text-slate-500"></span>
+        </div>
+        <form id="shoppingForm" class="flex gap-2">
+          <input id="shoppingInput" type="text" maxlength="200" autocomplete="off" aria-label="買うもの" placeholder="例: 牛乳 2本" class="flex-1 min-w-0 rounded-xl border border-slate-200 px-3 py-2.5 text-base bg-slate-50/70 focus:bg-white focus:outline-none focus:ring-2 focus:ring-rose-300" />
+          <button type="submit" class="shrink-0 px-5 rounded-xl bg-gradient-to-r from-rose-500 to-amber-500 text-white text-sm font-extrabold shadow-sm">追加</button>
+        </form>
+        <div id="shoppingList" class="divide-y divide-slate-100"></div>
+        <p class="text-[11px] text-slate-500">買ったら左の丸を押すと消えます。レシートを登録したときも、買ったものを選んで消せます。</p>
+      </div>
+    </section>
+
+    <!-- 予定 -->
+    <section id="view-plan" class="hidden space-y-4">
+      <p class="home-locked hidden card-soft rounded-3xl p-5 text-sm text-slate-600">右上の「設定」で合言葉を入力すると使えます。</p>
+      <div class="home-content space-y-4">
+        <div id="planToday" class="grid grid-cols-2 gap-2.5"></div>
+        <div class="card-soft rounded-3xl p-4 space-y-2">
+          <div class="flex items-center justify-between gap-2">
+            <button id="prevWeekBtn" type="button" aria-label="前の週" class="w-11 h-11 rounded-xl border border-slate-200 bg-white text-lg font-bold text-slate-600">←</button>
+            <h2 id="planRange" class="text-base font-extrabold text-slate-900"></h2>
+            <button id="nextWeekBtn" type="button" aria-label="次の週" class="w-11 h-11 rounded-xl border border-slate-200 bg-white text-lg font-bold text-slate-600">→</button>
+          </div>
+          <p class="text-[11px] text-slate-500">押すたびに 在宅 → 出勤 → 出張 → 休み と変わり、自動で保存されます。<span id="planSaveStatus" class="font-bold"></span></p>
+          <div class="plan-row text-center text-sm font-extrabold text-slate-700"><span></span><span>夫</span><span>妻</span></div>
+          <div id="planDays" class="divide-y divide-slate-100"></div>
+          <div class="flex flex-wrap gap-2 pt-2">
+            <button id="savePlanBaseBtn" type="button" class="px-3 py-2.5 text-xs font-bold rounded-xl border border-rose-200 bg-white text-rose-700">この週を「いつもの曜日」にする</button>
+            <button id="resetPlanWeekBtn" type="button" class="px-3 py-2.5 text-xs font-bold rounded-xl border border-slate-200 bg-white text-slate-600">この週を「いつもの曜日」に戻す</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 家計簿 -->
+    <div id="view-money" class="space-y-4">
     <!-- ナビゲーションタブ -->
     <nav class="grid grid-cols-3 gap-1.5 bg-white/80 border border-slate-200/80 p-1.5 rounded-2xl shadow-sm">
       <button data-tab="dashboard" class="tab-btn py-2.5 text-xs sm:text-sm font-bold rounded-xl bg-gradient-to-r from-rose-500 to-amber-500 text-white shadow-sm transition">
@@ -266,7 +316,30 @@
       </div>
       <div id="expenseListContainer" class="space-y-3"></div>
     </section>
+    </div>
   </main>
+
+  <!-- 画面の切り替え -->
+  <nav id="viewNav" aria-label="画面の切り替え" class="fixed bottom-0 inset-x-0 z-40 bg-white border-t border-slate-200">
+    <div class="max-w-3xl mx-auto grid grid-cols-3 gap-1.5 px-3 pt-1.5">
+      <button type="button" data-view="shopping" class="view-btn">買い物</button>
+      <button type="button" data-view="plan" class="view-btn">予定</button>
+      <button type="button" data-view="money" class="view-btn" aria-current="page">家計簿</button>
+    </div>
+  </nav>
+
+  <!-- レシート登録後、買い物リストから消すものを確認する -->
+  <div id="boughtModal" role="dialog" aria-modal="true" aria-labelledby="boughtTitle" class="hidden fixed inset-0 z-50 bg-slate-950/55 flex items-center justify-center p-4">
+    <div class="w-full max-w-md rounded-3xl bg-white p-5 space-y-3 shadow-2xl">
+      <h2 id="boughtTitle" class="text-base font-extrabold text-slate-900">買い物リストから消しますか？</h2>
+      <p id="boughtText" class="text-xs text-slate-600"></p>
+      <div id="boughtList" class="max-h-[50vh] overflow-y-auto divide-y divide-slate-100"></div>
+      <div class="grid grid-cols-2 gap-2">
+        <button id="boughtKeepBtn" type="button" class="py-3 rounded-xl border border-slate-200 text-sm font-bold text-slate-700">消さない</button>
+        <button id="boughtRemoveBtn" type="button" class="py-3 rounded-xl bg-rose-600 text-white text-sm font-bold disabled:opacity-40"></button>
+      </div>
+    </div>
+  </div>
 
   <!-- 設定モーダル -->
   <div id="settingsModal" class="hidden fixed inset-0 z-50 bg-slate-950/55 backdrop-blur-xs flex items-center justify-center p-4">
@@ -279,6 +352,11 @@
         <div>
           <label for="gasUrlInput" class="block text-xs font-bold text-slate-600 mb-1">GAS WebアプリURL（/exec）</label>
           <input id="gasUrlInput" type="url" placeholder="https://script.google.com/macros/s/.../exec" class="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm bg-slate-50" />
+        </div>
+        <div>
+          <label for="passphraseInput" class="block text-xs font-bold text-slate-600 mb-1">合言葉</label>
+          <input id="passphraseInput" type="password" autocomplete="off" class="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm bg-slate-50" />
+          <p class="mt-1 text-[11px] text-slate-500">GASのスクリプト プロパティ「PASSPHRASE」と同じものを入力します。</p>
         </div>
         <div>
           <label for="geminiKeyInput" class="block text-xs font-bold text-slate-600 mb-1">Gemini APIキー</label>
@@ -332,7 +410,7 @@
   </div>
 
   <!-- トースト -->
-  <div id="toast" class="hidden fixed bottom-5 left-1/2 -translate-x-1/2 z-50 rounded-full bg-slate-900/95 text-white text-xs font-semibold px-4 py-2.5 shadow-xl"></div>
+  <div id="toast" role="status" class="hidden fixed bottom-24 left-1/2 -translate-x-1/2 z-50 rounded-full bg-slate-900/95 text-white text-xs font-semibold px-4 py-2.5 shadow-xl"></div>
 
   <script>
     // GitHub公開用：GAS URLは埋め込まず、各端末の設定（localStorage）から入力する
@@ -345,6 +423,7 @@
 
     const STORAGE_KEYS = {
       gasUrl: 'futari_kakeibo_gas_url',
+      passphrase: 'futari_kakeibo_passphrase',
       geminiKey: 'futari_kakeibo_gemini_key',
       geminiModel: 'futari_kakeibo_gemini_model',
       defaultPayer: 'futari_kakeibo_default_payer'
@@ -404,11 +483,19 @@
       selectedMonth: getCurrentMonth(),
       trendDay: null, // グラフで選んだ日。null なら最新の日
       editingId: '',
-      editingImageUrl: ''
+      editingImageUrl: '',
+      shopping: [],
+      matchedShoppingIds: null, // AIが読んだレシートにあった買い物。null なら未読み取り
+      plan: {},
+      planPending: {}, // まだ保存できていない予定
+      weekOffset: 0
     };
 
     function getGasUrl() {
       return (localStorage.getItem(STORAGE_KEYS.gasUrl) || DEFAULT_GAS_URL || '').trim();
+    }
+    function getPassphrase() {
+      return (localStorage.getItem(STORAGE_KEYS.passphrase) || '').trim();
     }
     function getGeminiKey() {
       return (localStorage.getItem(STORAGE_KEYS.geminiKey) || '').trim();
@@ -426,12 +513,20 @@
       return localStorage.getItem(STORAGE_KEYS.defaultPayer) || '夫';
     }
 
-    function showToast(msg) {
+    function showToast(msg, undo) {
       const el = document.getElementById('toast');
       el.textContent = msg;
+      if (undo) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.textContent = '元に戻す';
+        btn.className = 'ml-3 py-1 font-bold text-rose-200 underline';
+        btn.addEventListener('click', () => { el.classList.add('hidden'); undo(); });
+        el.append(btn);
+      }
       el.classList.remove('hidden');
       clearTimeout(showToast._timer);
-      showToast._timer = setTimeout(() => el.classList.add('hidden'), 2600);
+      showToast._timer = setTimeout(() => el.classList.add('hidden'), undo ? 5000 : 2600);
     }
 
     function showError(msg) {
@@ -540,15 +635,19 @@
       document.getElementById('syncStatusText').textContent = '同期中...';
       showError('');
       try {
-        const res = await fetch(gasUrl, { method: 'GET' });
-        const text = await res.text();
         let data;
-        try {
-          data = JSON.parse(text);
-        } catch {
-          throw new Error('GASの応答がJSONではありません: ' + text.slice(0, 200));
+        if (getPassphrase()) {
+          data = await postToGas({ action: 'list' });
+        } else {
+          const res = await fetch(gasUrl, { method: 'GET' });
+          const text = await res.text();
+          try {
+            data = JSON.parse(text);
+          } catch {
+            throw new Error('GASの応答がJSONではありません: ' + text.slice(0, 200));
+          }
+          if (data.ok === false) throw new Error(data.error || 'GAS側でエラーが発生しました');
         }
-        if (data.ok === false) throw new Error(data.error || 'GAS側でエラーが発生しました');
         const rows = Array.isArray(data.items) ? data.items : (Array.isArray(data.data) ? data.data : []);
         state.items = rows.map(r => ({
           id: String(r.id ?? ''),
@@ -578,13 +677,244 @@
       const res = await fetch(gasUrl, {
         method: 'POST',
         headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-        body: JSON.stringify(payload)
+        body: JSON.stringify({ ...payload, passphrase: getPassphrase() })
       });
       const text = await res.text();
       let data = {};
       try { data = JSON.parse(text); } catch { throw new Error('GAS応答の解析に失敗: ' + text.slice(0, 200)); }
       if (data.ok === false) throw new Error(data.error || 'GAS処理エラー');
       return data;
+    }
+
+    // ---- 買い物・予定 ----
+    const PLAN_PEOPLE = ['夫', '妻'];
+    const PLAN_STATUSES = ['在宅', '出勤', '出張', '休み'];
+    const PLAN_COLORS = {
+      '未定': 'background:#fff;color:#64748b;box-shadow:inset 0 0 0 1px #cbd5e1',
+      '在宅': 'background:#d1fae5;color:#065f46',
+      '出勤': 'background:#dbeafe;color:#1e40af',
+      '出張': 'background:#fed7aa;color:#7c2d12',
+      '休み': 'background:#e9edf2;color:#475569'
+    };
+    let homeVersion = 0;
+    let homeMutations = 0;
+    let homeStale = false;
+    let planSaving = false;
+    let planTimer = null;
+
+    async function fetchHome() {
+      if (!getGasUrl() || !getPassphrase()) {
+        renderHome();
+        return;
+      }
+      const version = homeVersion;
+      try {
+        const data = await postToGas({ action: 'home' });
+        // 読み込み中に操作があったら古い内容で上書きせず、あとで読み直す
+        if (homeMutations > 0) { homeStale = true; return; }
+        if (version !== homeVersion) return fetchHome();
+        state.shopping = (data.shopping || []).map(x => ({ id: String(x.id), text: String(x.text) }));
+        state.plan = {};
+        for (const x of data.plan || []) {
+          state.plan[`${x.date}|${x.person}`] = { status: x.status, dinner: x.dinner !== false };
+        }
+        renderHome();
+      } catch (err) {
+        showError('買い物・予定の取得に失敗しました: ' + (err.message || err));
+      }
+    }
+
+    async function mutateHome(payload) {
+      homeVersion++;
+      homeMutations++;
+      try {
+        return await postToGas(payload);
+      } finally {
+        homeMutations--;
+        if (!homeMutations && homeStale) {
+          homeStale = false;
+          setTimeout(fetchHome);
+        }
+      }
+    }
+
+    function renderHome() {
+      const locked = !getPassphrase();
+      document.querySelectorAll('.home-locked').forEach(el => el.classList.toggle('hidden', !locked));
+      document.querySelectorAll('.home-content').forEach(el => el.classList.toggle('hidden', locked));
+      renderShopping();
+      renderPlan();
+    }
+
+    function renderShopping() {
+      document.getElementById('shoppingCount').textContent = `${state.shopping.length}件`;
+      document.getElementById('shoppingList').innerHTML = state.shopping.map(item => `
+        <div class="flex items-center gap-2">
+          <button type="button" data-bought="${escapeAttr(item.id)}" aria-label="${escapeAttr(item.text)}を消す" class="w-11 h-12 shrink-0 flex items-center justify-center"><span class="w-6 h-6 rounded-full border-2 border-slate-400"></span></button>
+          <p class="min-w-0 flex-1 py-2 text-sm font-semibold text-slate-900 break-words">${escapeHtml(item.text)}</p>
+        </div>
+      `).join('') || '<p class="py-5 text-center text-slate-500 text-xs">買うものはありません</p>';
+    }
+
+    async function addShopping(text) {
+      const item = { id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, text };
+      state.shopping.push(item);
+      renderShopping();
+      try {
+        await mutateHome({ action: 'shoppingAdd', ...item });
+      } catch (err) {
+        state.shopping = state.shopping.filter(x => x.id !== item.id);
+        renderShopping();
+        showError(`「${text}」を追加できませんでした: ${err.message || err}`);
+      }
+    }
+
+    async function removeShopping(ids) {
+      const removed = state.shopping.filter(x => ids.includes(x.id));
+      if (!removed.length) return;
+      state.shopping = state.shopping.filter(x => !ids.includes(x.id));
+      renderShopping();
+      showToast(removed.length === 1 ? 'リストから消しました' : `${removed.length}件をリストから消しました`,
+        () => removed.forEach(x => addShopping(x.text)));
+      try {
+        await mutateHome({ action: 'shoppingRemove', ids });
+      } catch (err) {
+        state.shopping.push(...removed);
+        renderShopping();
+        showError('リストから消せませんでした: ' + (err.message || err));
+      }
+    }
+
+    function openBoughtModal(matchedIds) {
+      if (!state.shopping.length) return;
+      const isMatched = item => matchedIds.includes(item.id);
+      const items = [...state.shopping.filter(isMatched), ...state.shopping.filter(x => !isMatched(x))];
+      document.getElementById('boughtText').textContent = items.some(isMatched)
+        ? 'レシートにあったと思われるものに印を付けました。確認して、買ったものだけ選んでください。'
+        : 'レシートと一致するものは見つかりませんでした。買ったものがあれば選んでください。';
+      document.getElementById('boughtList').innerHTML = items.map(item => `
+        <label class="flex items-center gap-3 min-h-[48px] py-2 text-sm font-semibold text-slate-900">
+          <input type="checkbox" value="${escapeAttr(item.id)}" ${isMatched(item) ? 'checked' : ''} class="w-5 h-5 shrink-0 accent-rose-600" />
+          <span class="min-w-0 break-words">${escapeHtml(item.text)}</span>
+        </label>
+      `).join('');
+      updateBoughtButton();
+      document.getElementById('boughtModal').classList.remove('hidden');
+    }
+
+    function getBoughtIds() {
+      return [...document.querySelectorAll('#boughtList input:checked')].map(x => x.value);
+    }
+
+    function updateBoughtButton() {
+      const count = getBoughtIds().length;
+      const btn = document.getElementById('boughtRemoveBtn');
+      btn.textContent = `選んだ${count}件を消す`;
+      btn.disabled = !count;
+    }
+
+    function shiftDate(dateString, offset) {
+      const date = new Date(dateString + 'T00:00:00Z');
+      date.setUTCDate(date.getUTCDate() + offset);
+      return date.toISOString().slice(0, 10);
+    }
+
+    function getWeekday(dateString) {
+      return new Date(dateString + 'T00:00:00Z').getUTCDay();
+    }
+
+    function getPlanWeek() {
+      const today = getJapanDateString();
+      const monday = shiftDate(today, -((getWeekday(today) + 6) % 7) + state.weekOffset * 7);
+      return Array.from({ length: 7 }, (_, i) => shiftDate(monday, i));
+    }
+
+    // その日の予定 → なければ「いつもの曜日」 → なければ未定
+    function getPlan(date, person) {
+      for (const day of [date, `wd${getWeekday(date)}`]) {
+        const key = `${day}|${person}`;
+        const entry = key in state.planPending ? state.planPending[key] : state.plan[key];
+        if (entry && !entry.remove) return { status: entry.status, dinner: entry.dinner };
+      }
+      return { status: '未定', dinner: true };
+    }
+
+    function renderPlan() {
+      const today = getJapanDateString();
+      document.getElementById('planToday').innerHTML = PLAN_PEOPLE.map(person => {
+        const plan = getPlan(today, person);
+        return `<div class="rounded-2xl px-4 py-3" style="${PLAN_COLORS[plan.status]}">
+          <p class="text-xs">今日の${person}</p>
+          <p class="text-xl font-extrabold">${plan.status}</p>
+          <p class="text-xs">夕飯 ${plan.dinner ? 'あり' : 'なし'}</p>
+        </div>`;
+      }).join('');
+      const week = getPlanWeek();
+      const label = date => `${Number(date.slice(5, 7))}月${Number(date.slice(8))}日`;
+      document.getElementById('planRange').textContent = `${label(week[0])}〜${label(week[6])}`;
+      document.getElementById('planDays').innerHTML = week.map(date => {
+        const weekday = getWeekday(date);
+        const color = date === today ? 'bg-slate-800 text-white' : weekday === 0 ? 'text-rose-700' : weekday === 6 ? 'text-blue-700' : 'text-slate-700';
+        return `<div class="plan-row">
+          <div class="rounded-xl py-1 text-center text-xs ${color}"><b class="block text-base leading-tight">${Number(date.slice(8))}</b>${'日月火水木金土'[weekday]}</div>
+          ${PLAN_PEOPLE.map(person => {
+            const plan = getPlan(date, person);
+            const data = `data-date="${date}" data-person="${person}"`;
+            return `<div class="plan-cell" style="${PLAN_COLORS[plan.status]}">
+              <button type="button" ${data} data-part="status" class="plan-status" aria-label="${label(date)} ${person} ${plan.status}">${plan.status}</button>
+              <button type="button" ${data} data-part="dinner" class="plan-dinner" aria-pressed="${!plan.dinner}" aria-label="${label(date)} ${person} 夕飯なし">夕飯<br>${plan.dinner ? 'あり' : 'なし'}</button>
+            </div>`;
+          }).join('')}
+        </div>`;
+      }).join('');
+      document.getElementById('planSaveStatus').textContent = Object.keys(state.planPending).length ? ' 保存中…' : '';
+    }
+
+    function setPlan(changes) {
+      Object.assign(state.planPending, changes);
+      renderPlan();
+      clearTimeout(planTimer);
+      planTimer = setTimeout(savePlan, 800);
+    }
+
+    async function savePlan() {
+      clearTimeout(planTimer);
+      const sent = { ...state.planPending };
+      if (planSaving || !Object.keys(sent).length) return;
+      planSaving = true;
+      let failed = false;
+      try {
+        await mutateHome({
+          action: 'planSave',
+          entries: Object.entries(sent).map(([key, entry]) => {
+            const [date, person] = key.split('|');
+            return { date, person, ...entry };
+          })
+        });
+        for (const [key, entry] of Object.entries(sent)) {
+          if (entry.remove) delete state.plan[key];
+          else state.plan[key] = entry;
+          if (state.planPending[key] === entry) delete state.planPending[key];
+        }
+      } catch (err) {
+        failed = true;
+        showError('予定を保存できませんでした。通信を確認して「更新」を押すと、もう一度保存します: ' + (err.message || err));
+      } finally {
+        planSaving = false;
+        renderPlan();
+        if (failed) document.getElementById('planSaveStatus').textContent = ' 未保存';
+        else if (Object.keys(state.planPending).length) savePlan();
+      }
+    }
+
+    function showView(view) {
+      for (const name of ['shopping', 'plan', 'money']) {
+        document.getElementById('view-' + name).classList.toggle('hidden', name !== view);
+      }
+      document.querySelectorAll('.view-btn').forEach(btn => {
+        if (btn.dataset.view === view) btn.setAttribute('aria-current', 'page');
+        else btn.removeAttribute('aria-current');
+      });
     }
 
     function calcSettlement(items) {
@@ -912,6 +1242,7 @@
       state.editingImageUrl = '';
       state.draftItems = [];
       state.receiptTotal = null;
+      state.matchedShoppingIds = null;
       state.compressedImageBase64 = '';
       updateAnalyzeReceiptButtonLabel();
       document.getElementById('dateInput').value = getJapanDateString();
@@ -1047,6 +1378,11 @@
         const mimeType = dataUrlHeader.match(/^data:(image\/[^;]+);base64$/)?.[1];
         if (!base64Data || !mimeType) throw new Error('登録済み画像をAI解析用に読み込めませんでした');
         status.textContent = '解析中...';
+        const shoppingForMatch = [...state.shopping];
+        const shoppingPrompt = shoppingForMatch.length
+          ? '追加で、次の買い物リストのうちこのレシートで購入したと判断できるものの番号を、JSONの"boughtNumbers"に数値の配列で入れてください。商品名の表記が違っても同じ種類の商品なら含め、確信が持てないものは含めないでください。買い物リスト: ' +
+            JSON.stringify(shoppingForMatch.map((item, i) => ({ number: i + 1, name: item.text })))
+          : '';
         const url = `https://generativelanguage.googleapis.com/v1beta/models/${getGeminiModel()}:generateContent?key=${encodeURIComponent(apiKey)}`;
         const body = {
           contents: [{
@@ -1054,7 +1390,8 @@
               {
                 text: 'このレシート画像を読み取り、JSONのみで返してください。形式: {"date":"YYYY-MM-DD","store":"店名","amazonQualifiedInvoice":false,"invoiceIssueDate":"YYYY-MM-DDまたは空文字","mainItem":"主な品目","category":"食費|日用品|子ども|外食・カフェ|光熱・通信|医療・交通|その他","total":数値,"items":[{"name":"商品名","price":数値}]}' +
                   'Amazonの適格請求書と明確に判別できる場合はamazonQualifiedInvoiceをtrueにし、storeを「アマゾンジャパン合同会社」、invoiceIssueDateを請求書発行日にしてください。この場合dateは空文字で構いません。購入日はアプリ側で請求書発行日の翌暦日に設定します。注文日・出荷日・配送日を使わないでください。発行日が読み取れない場合はinvoiceIssueDateを空文字にしてください。Amazonの適格請求書でない場合はamazonQualifiedInvoiceをfalse、invoiceIssueDateを空文字とし、通常どおり読み取ってください。' +
-                  '主な品目は、商品種類が1〜2種類ならカテゴリ名ではなく商品名を記録してください。商品名やブランド名が読み取れる場合はその表記を使い、例として紅茶花伝1種類なら「紅茶花伝」、紅茶花伝とパンの2種類なら「紅茶花伝、パン」とします。数量ではなく異なる商品種類の数で判断してください。3種類以上なら個別の商品名を列挙せず代表カテゴリに要約し、食品中心なら「食品」、日用品中心なら「日用品」または「洗剤」、食品と洗剤が混在する場合は「食品・洗剤」のようにカテゴリを「・」でつないでください。商品名が判別できない場合は推測せず、代表カテゴリを使ってください。'
+                  '主な品目は、商品種類が1〜2種類ならカテゴリ名ではなく商品名を記録してください。商品名やブランド名が読み取れる場合はその表記を使い、例として紅茶花伝1種類なら「紅茶花伝」、紅茶花伝とパンの2種類なら「紅茶花伝、パン」とします。数量ではなく異なる商品種類の数で判断してください。3種類以上なら個別の商品名を列挙せず代表カテゴリに要約し、食品中心なら「食品」、日用品中心なら「日用品」または「洗剤」、食品と洗剤が混在する場合は「食品・洗剤」のようにカテゴリを「・」でつないでください。商品名が判別できない場合は推測せず、代表カテゴリを使ってください。' +
+                  shoppingPrompt
               },
               { inlineData: { mimeType, data: base64Data } }
             ]
@@ -1094,6 +1431,8 @@
         if (typeof parsed.total === 'number') syncReceiptTotalFromAmount();
         else state.receiptTotal = null;
         renderDraftItems();
+        const boughtNumbers = Array.isArray(parsed.boughtNumbers) ? parsed.boughtNumbers.map(Number) : [];
+        state.matchedShoppingIds = shoppingForMatch.filter((_, i) => boughtNumbers.includes(i + 1)).map(x => x.id);
         status.textContent = '読み取り完了';
         showToast('レシートを読み取りました');
       } catch (err) {
@@ -1176,6 +1515,7 @@
       const file = e.target.files?.[0];
       if (!file) return;
       state.compressedImageBase64 = await compressImageFile(file);
+      state.matchedShoppingIds = null;
       const previewImg = document.getElementById('receiptPreviewImg');
       previewImg.onerror = null;
       previewImg.classList.remove('hidden');
@@ -1235,6 +1575,9 @@
           imageBase64: state.compressedImageBase64 || ''
         };
         await postToGas(payload);
+        const matchedShoppingIds = editingId ? null : state.matchedShoppingIds;
+        state.matchedShoppingIds = null;
+        if (matchedShoppingIds) openBoughtModal(matchedShoppingIds);
         if (editingId) {
           showToast('明細を更新しました');
           resetExpenseEditForm();
@@ -1320,7 +1663,66 @@
       }
     });
 
+    document.getElementById('viewNav').addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-view]');
+      if (!btn) return;
+      showView(btn.dataset.view);
+      window.scrollTo(0, 0);
+      if (btn.dataset.view !== 'money') fetchHome();
+    });
+    document.getElementById('shoppingForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const input = document.getElementById('shoppingInput');
+      const text = input.value.trim();
+      if (!text) return;
+      input.value = '';
+      input.focus();
+      addShopping(text);
+    });
+    document.getElementById('shoppingList').addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-bought]');
+      if (btn) removeShopping([btn.dataset.bought]);
+    });
+    document.getElementById('boughtList').addEventListener('change', updateBoughtButton);
+    document.getElementById('boughtKeepBtn').addEventListener('click', () => {
+      document.getElementById('boughtModal').classList.add('hidden');
+    });
+    document.getElementById('boughtRemoveBtn').addEventListener('click', () => {
+      document.getElementById('boughtModal').classList.add('hidden');
+      removeShopping(getBoughtIds());
+    });
+    document.getElementById('planDays').addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-date]');
+      if (!btn) return;
+      const { date, person, part } = btn.dataset;
+      const plan = getPlan(date, person);
+      if (part === 'dinner') plan.dinner = !plan.dinner;
+      else plan.status = PLAN_STATUSES[(PLAN_STATUSES.indexOf(plan.status) + 1) % PLAN_STATUSES.length];
+      setPlan({ [`${date}|${person}`]: plan });
+    });
+    const moveWeek = (offset) => { state.weekOffset += offset; renderPlan(); };
+    document.getElementById('prevWeekBtn').addEventListener('click', () => moveWeek(-1));
+    document.getElementById('nextWeekBtn').addEventListener('click', () => moveWeek(1));
+    const forPlanWeek = (makeEntry) => {
+      const changes = {};
+      for (const date of getPlanWeek()) for (const person of PLAN_PEOPLE) Object.assign(changes, makeEntry(date, person));
+      setPlan(changes);
+    };
+    document.getElementById('savePlanBaseBtn').addEventListener('click', () => {
+      if (!confirm('表示中の週を「いつもの曜日」にしますか？まだ入力していない週にも表示されます。')) return;
+      forPlanWeek((date, person) => ({ [`wd${getWeekday(date)}|${person}`]: getPlan(date, person) }));
+    });
+    document.getElementById('resetPlanWeekBtn').addEventListener('click', () => {
+      if (!confirm('この週の変更を消して「いつもの曜日」に戻しますか？')) return;
+      forPlanWeek((date, person) => ({ [`${date}|${person}`]: { remove: true } }));
+    });
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) savePlan();
+      else fetchHome();
+    });
+
     document.getElementById('openSettingsBtn').addEventListener('click', () => {
+      document.getElementById('passphraseInput').value = getPassphrase();
       document.getElementById('gasUrlInput').value = getGasUrl();
       document.getElementById('geminiKeyInput').value = getGeminiKey();
       document.getElementById('geminiModelInput').value = getGeminiModel();
@@ -1337,6 +1739,7 @@
         return;
       }
       localStorage.setItem(STORAGE_KEYS.gasUrl, document.getElementById('gasUrlInput').value.trim());
+      localStorage.setItem(STORAGE_KEYS.passphrase, document.getElementById('passphraseInput').value.trim());
       localStorage.setItem(STORAGE_KEYS.geminiKey, document.getElementById('geminiKeyInput').value.trim());
       localStorage.setItem(STORAGE_KEYS.geminiModel, geminiModel);
       updateGeminiModelBadge();
@@ -1346,12 +1749,17 @@
       document.getElementById('settingsModal').classList.add('hidden');
       showToast('設定を保存しました');
       await fetchExpenses();
+      await fetchHome();
     });
 
     document.getElementById('closeReceiptModalBtn').addEventListener('click', () => {
       document.getElementById('receiptModal').classList.add('hidden');
     });
-    document.getElementById('refreshBtn').addEventListener('click', fetchExpenses);
+    document.getElementById('refreshBtn').addEventListener('click', async () => {
+      await fetchExpenses();
+      await savePlan();
+      await fetchHome();
+    });
 
     document.getElementById('dateInput').value = getJapanDateString();
     document.getElementById('dashboardMonthInput').value = state.selectedMonth;
@@ -1359,7 +1767,7 @@
     document.getElementById('geminiModelInput').value = getGeminiModel();
     updateGeminiModelBadge();
     renderDraftItems();
-    fetchExpenses();
+    fetchExpenses().then(fetchHome);
   </script>
 </body>
 </html>
