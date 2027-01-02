@@ -12,11 +12,24 @@
     html, body {
       max-width: 100%;
       overflow-x: hidden;
+      overflow-x: clip;
+      overscroll-behavior-x: none;
       -webkit-text-size-adjust: 100%;
       background: var(--bg-grad);
     }
     input, select, textarea, button {
       max-width: 100%;
+    }
+    /* 16px未満だと、iPhoneが入力時に画面を拡大し、そのあと横にずれるようになる */
+    input:not([type="checkbox"]):not([type="file"]), select, textarea {
+      font-size: 16px !important;
+    }
+    /* iPhoneの日付欄が、枠より広がるのを防ぐ */
+    input[type="date"], input[type="month"] {
+      -webkit-appearance: none;
+      appearance: none;
+      min-width: 0;
+      min-height: 44px;
     }
     .glass-header {
       background: rgba(255, 255, 255, 0.86);
@@ -101,7 +114,7 @@
             <h2 id="planRange" class="text-base font-extrabold text-slate-900"></h2>
             <button id="nextWeekBtn" type="button" aria-label="次の週" class="w-11 h-11 rounded-xl border border-slate-200 bg-white text-lg font-bold text-slate-600">→</button>
           </div>
-          <p class="text-[11px] text-slate-500">押すたびに 在宅 → 出勤 → 出張 → 休み と変わり、自動で保存されます。<span id="planSaveStatus" class="font-bold"></span></p>
+          <p class="text-[11px] text-slate-500">押すたびに 在宅 → 出勤 → 出張 → 休み と変わり、自動で保存されます。土日祝は最初から「休み」です。<span id="planSaveStatus" class="font-bold"></span></p>
           <div class="plan-row text-center text-sm font-extrabold text-slate-700"><span></span><span>夫</span><span>妻</span></div>
           <div id="planDays" class="divide-y divide-slate-100"></div>
           <div class="flex flex-wrap gap-2 pt-2">
@@ -829,14 +842,49 @@
       return Array.from({ length: 7 }, (_, i) => shiftDate(monday, i));
     }
 
-    // その日の予定 → なければ「いつもの曜日」 → なければ未定
-    function getPlan(date, person) {
-      for (const day of [date, `wd${getWeekday(date)}`]) {
-        const key = `${day}|${person}`;
-        const entry = key in state.planPending ? state.planPending[key] : state.plan[key];
-        if (entry && !entry.remove) return { status: entry.status, dinner: entry.dinner };
+    // 法律どおりの祝日（振替休日などを除く）。2022年以降の今の祝日法に対応
+    function isNationalHoliday(dateString) {
+      const [year, month, day] = dateString.split('-').map(Number);
+      const fixed = ['1-1', '2-11', '2-23', '4-29', '5-3', '5-4', '5-5', '8-11', '11-3', '11-23'];
+      if (fixed.includes(`${month}-${day}`)) return true;
+      // 第n月曜日: 成人の日、海の日、敬老の日、スポーツの日
+      const mondays = { 1: 2, 7: 3, 9: 3, 10: 2 };
+      if (getWeekday(dateString) === 1 && mondays[month] === Math.ceil(day / 7)) return true;
+      // 春分の日・秋分の日（2099年までの計算式）
+      const equinox = base => Math.floor(base + 0.242194 * (year - 1980) - Math.floor((year - 1980) / 4));
+      return (month === 3 && day === equinox(20.8431)) || (month === 9 && day === equinox(23.2488));
+    }
+
+    function isHoliday(dateString) {
+      if (isNationalHoliday(dateString)) return true;
+      // 振替休日: 日曜の祝日のあと、最初の祝日でない日
+      let date = shiftDate(dateString, -1);
+      while (isNationalHoliday(date)) {
+        if (getWeekday(date) === 0) return true;
+        date = shiftDate(date, -1);
       }
-      return { status: '未定', dinner: true };
+      // 祝日にはさまれた日
+      return isNationalHoliday(shiftDate(dateString, -1)) && isNationalHoliday(shiftDate(dateString, 1));
+    }
+
+    function getPlanEntry(day, person) {
+      const key = `${day}|${person}`;
+      const entry = key in state.planPending ? state.planPending[key] : state.plan[key];
+      return entry && !entry.remove ? entry : null;
+    }
+
+    // その日の予定 → 祝日は休み → 「いつもの曜日」 → 土日は休み → 未定
+    function getPlan(date, person) {
+      const weekday = getWeekday(date);
+      const own = getPlanEntry(date, person);
+      const holiday = isHoliday(date);
+      const usual = holiday ? null : getPlanEntry(`wd${weekday}`, person);
+      const isSet = entry => entry && entry.status !== '未定';
+      let status = '未定';
+      if (isSet(own)) status = own.status;
+      else if (isSet(usual)) status = usual.status;
+      else if (holiday || weekday === 0 || weekday === 6) status = '休み';
+      return { status, dinner: (own || usual || { dinner: true }).dinner };
     }
 
     function renderPlan() {
@@ -854,9 +902,10 @@
       document.getElementById('planRange').textContent = `${label(week[0])}〜${label(week[6])}`;
       document.getElementById('planDays').innerHTML = week.map(date => {
         const weekday = getWeekday(date);
-        const color = date === today ? 'bg-slate-800 text-white' : weekday === 0 ? 'text-rose-700' : weekday === 6 ? 'text-blue-700' : 'text-slate-700';
+        const holiday = isHoliday(date);
+        const color = date === today ? 'bg-slate-800 text-white' : holiday || weekday === 0 ? 'text-rose-700' : weekday === 6 ? 'text-blue-700' : 'text-slate-700';
         return `<div class="plan-row">
-          <div class="rounded-xl py-1 text-center text-xs ${color}"><b class="block text-base leading-tight">${Number(date.slice(8))}</b>${'日月火水木金土'[weekday]}</div>
+          <div class="rounded-xl py-1 text-center text-xs ${color}"><b class="block text-base leading-tight">${Number(date.slice(8))}</b>${'日月火水木金土'[weekday]}${holiday ? '・祝' : ''}</div>
           ${PLAN_PEOPLE.map(person => {
             const plan = getPlan(date, person);
             const data = `data-date="${date}" data-person="${person}"`;
@@ -1709,8 +1758,8 @@
       setPlan(changes);
     };
     document.getElementById('savePlanBaseBtn').addEventListener('click', () => {
-      if (!confirm('表示中の週を「いつもの曜日」にしますか？まだ入力していない週にも表示されます。')) return;
-      forPlanWeek((date, person) => ({ [`wd${getWeekday(date)}|${person}`]: getPlan(date, person) }));
+      if (!confirm('表示中の週を「いつもの曜日」にしますか？まだ入力していない週にも表示されます。祝日は「いつもの曜日」に含めません。')) return;
+      forPlanWeek((date, person) => isHoliday(date) ? {} : ({ [`wd${getWeekday(date)}|${person}`]: getPlan(date, person) }));
     });
     document.getElementById('resetPlanWeekBtn').addEventListener('click', () => {
       if (!confirm('この週の変更を消して「いつもの曜日」に戻しますか？')) return;
