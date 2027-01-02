@@ -98,7 +98,6 @@
               この月の未精算（対象: <span id="unsettledCount">0</span>件）
             </span>
             <h2 id="settlementHeadline" class="text-2xl sm:text-3xl font-extrabold text-slate-900 mt-2 tracking-tight">精算不要（¥0）</h2>
-            <p id="settlementSubText" class="text-xs text-slate-600 mt-1">settledAt が空欄の明細から立替差額を計算しています</p>
           </div>
           <button id="settleAllBtn" type="button" class="px-4 py-2.5 text-xs sm:text-sm font-bold rounded-2xl bg-emerald-600 text-white hover:bg-emerald-700 disabled:opacity-40 shadow-sm transition shrink-0">
             この月をまとめて精算済みにする
@@ -618,16 +617,12 @@
       document.getElementById('wifePaidTotal').textContent = formatYen(wifePaid);
 
       const headline = document.getElementById('settlementHeadline');
-      const subText = document.getElementById('settlementSubText');
       if (balance > 0) {
         headline.textContent = `夫 → 妻へ ${formatYen(balance)}`;
-        subText.textContent = '負担割合ベースで夫の精算額が上回っています';
       } else if (balance < 0) {
         headline.textContent = `妻 → 夫へ ${formatYen(Math.abs(balance))}`;
-        subText.textContent = '負担割合ベースで妻の精算額が上回っています';
       } else {
         headline.textContent = '精算不要（¥0）';
-        subText.textContent = '未精算の差額はありません';
       }
 
       document.getElementById('settleAllBtn').disabled = !state.selectedMonth || unsettled.length === 0;
