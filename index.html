@@ -75,7 +75,7 @@
 
     <!-- 買い物リスト -->
     <section id="view-shopping" class="hidden space-y-4">
-      <p class="home-locked hidden card-soft rounded-3xl p-5 text-sm text-slate-600">右上の「設定」で合言葉を入力すると使えます。</p>
+      <p class="home-locked hidden card-soft rounded-3xl p-5 text-sm text-slate-600">右上の「設定」でGASのURLを入力すると使えます。</p>
       <div class="home-content card-soft rounded-3xl p-4 space-y-3">
         <div class="flex items-center justify-between gap-2">
           <h2 class="text-base font-extrabold text-slate-900">買い物リスト</h2>
@@ -92,7 +92,7 @@
 
     <!-- 予定 -->
     <section id="view-plan" class="hidden space-y-4">
-      <p class="home-locked hidden card-soft rounded-3xl p-5 text-sm text-slate-600">右上の「設定」で合言葉を入力すると使えます。</p>
+      <p class="home-locked hidden card-soft rounded-3xl p-5 text-sm text-slate-600">右上の「設定」でGASのURLを入力すると使えます。</p>
       <div class="home-content space-y-4">
         <div id="planToday" class="grid grid-cols-2 gap-2.5"></div>
         <div class="card-soft rounded-3xl p-4 space-y-2">
@@ -356,7 +356,7 @@
         <div>
           <label for="passphraseInput" class="block text-xs font-bold text-slate-600 mb-1">合言葉</label>
           <input id="passphraseInput" type="password" autocomplete="off" class="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm bg-slate-50" />
-          <p class="mt-1 text-[11px] text-slate-500">GASのスクリプト プロパティ「PASSPHRASE」と同じものを入力します。</p>
+          <p class="mt-1 text-[11px] text-slate-500">GASのスクリプト プロパティ「PASSPHRASE」と同じものを入力します。GAS側が空欄なら入力は不要です。</p>
         </div>
         <div>
           <label for="geminiKeyInput" class="block text-xs font-bold text-slate-600 mb-1">Gemini APIキー</label>
@@ -703,7 +703,7 @@
     let planTimer = null;
 
     async function fetchHome() {
-      if (!getGasUrl() || !getPassphrase()) {
+      if (!getGasUrl()) {
         renderHome();
         return;
       }
@@ -739,7 +739,7 @@
     }
 
     function renderHome() {
-      const locked = !getPassphrase();
+      const locked = !getGasUrl();
       document.querySelectorAll('.home-locked').forEach(el => el.classList.toggle('hidden', !locked));
       document.querySelectorAll('.home-content').forEach(el => el.classList.toggle('hidden', locked));
       renderShopping();
