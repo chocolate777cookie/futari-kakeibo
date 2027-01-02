@@ -20,8 +20,7 @@ const PLAN_SHEET = '予定';
 const PLAN_HEADERS = ['date', 'person', 'status', 'dinner'];
 const PLAN_STATUSES = ['未定', '在宅', '出勤', '出張', '休み'];
 
-// 合言葉は「プロジェクトの設定」→「スクリプト プロパティ」の PASSPHRASE に保存する。
-// 空欄または未設定なら、合言葉なしで全機能を使える（URLを知っている人は誰でも読み書きできる）
+// 合言葉は「プロジェクトの設定」→「スクリプト プロパティ」の PASSPHRASE に保存する
 function getPassphrase_() {
   return String(PropertiesService.getScriptProperties().getProperty('PASSPHRASE') || '').trim();
 }
@@ -30,6 +29,13 @@ function checkPassphrase_(input) {
   const passphrase = getPassphrase_();
   if (passphrase && String(input || '').trim() !== passphrase) {
     throw new Error('合言葉が違います。アプリの「設定」で確認してください');
+  }
+}
+
+// 買い物と予定は、合言葉を設定するまで使えないようにする
+function requirePassphraseConfigured_() {
+  if (!getPassphrase_()) {
+    throw new Error('GASのスクリプト プロパティに PASSPHRASE（合言葉）を設定してください');
   }
 }
 
@@ -257,6 +263,7 @@ function doPost(e) {
 
     if (action === 'list') return listExpenses_();
     if (['home', 'shoppingAdd', 'shoppingRemove', 'planSave'].includes(action)) {
+      requirePassphraseConfigured_();
       if (action === 'shoppingAdd') return jsonResponse_(addShopping_(payload));
       if (action === 'shoppingRemove') return jsonResponse_(removeShopping_(payload));
       if (action === 'planSave') return jsonResponse_(savePlan_(payload));
