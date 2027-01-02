@@ -12,11 +12,24 @@
     html, body {
       max-width: 100%;
       overflow-x: hidden;
+      overflow-x: clip;
+      overscroll-behavior-x: none;
       -webkit-text-size-adjust: 100%;
       background: var(--bg-grad);
     }
     input, select, textarea, button {
       max-width: 100%;
+    }
+    /* 16px未満だと、iPhoneが入力時に画面を拡大し、そのあと横にずれるようになる */
+    input:not([type="checkbox"]):not([type="file"]), select, textarea {
+      font-size: 16px !important;
+    }
+    /* iPhoneの日付欄が、枠より広がるのを防ぐ */
+    input[type="date"], input[type="month"] {
+      -webkit-appearance: none;
+      appearance: none;
+      min-width: 0;
+      min-height: 44px;
     }
     .glass-header {
       background: rgba(255, 255, 255, 0.86);
